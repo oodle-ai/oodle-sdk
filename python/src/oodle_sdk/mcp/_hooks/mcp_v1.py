@@ -517,6 +517,9 @@ def install(hooks: Hooks) -> None:
     def hinting(original: Any) -> Any:
         return common.hinting_factory("streamable_http", original)
 
+    def hinting_init(original: Any) -> Any:
+        return common.hinting_init("streamable_http", original)
+
     do(server_cls, "run", _make_run)
     with contextlib.suppress(ImportError, AttributeError):
         transport_cls = import_module(
@@ -538,6 +541,8 @@ def install(hooks: Hooks) -> None:
         http_mod = None
     if http_mod is not None and hasattr(http_mod, "streamablehttp_client"):
         do(http_mod, "streamablehttp_client", hinting)
+    if http_mod is not None and hasattr(http_mod, "StreamableHTTPTransport"):
+        do(http_mod.StreamableHTTPTransport, "__init__", hinting_init)
 
 
 def uninstall() -> None:

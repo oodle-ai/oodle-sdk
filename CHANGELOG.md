@@ -44,6 +44,10 @@ own version; a line names the package it affects.
   mcp 1.x adapter dumps each reply once and the core builds the provider's
   request view only when a provider is set; `python/benchmarks/overhead.py`
   measures the latency the SDK adds to one tool call.
+- python: a client names its server (`server.address`, `server.port`) also
+  when the host bound `streamablehttp_client` by name before it called
+  `instrument_client`: the hint now also comes from the transport object the
+  factory builds.
 
 - typescript: the pure core of `@oodle-ai/sdk/mcp` (`ServerCore`, `ClientCore`,
   the `toolSpan` helper), the constants module with the proposed names,

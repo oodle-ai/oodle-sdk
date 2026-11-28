@@ -396,6 +396,9 @@ def install(hooks: Hooks) -> None:
     def hinting(original: Any) -> Any:
         return common.hinting_factory("streamable_http", original)
 
+    def hinting_init(original: Any) -> Any:
+        return common.hinting_init("streamable_http", original)
+
     do(server_mod.Server, "__init__", _make_server_init)
     # Every Dispatcher implementation sends requests: the stream-backed one
     # and the in-process pair a test client uses.
@@ -417,6 +420,8 @@ def install(hooks: Hooks) -> None:
     for name in ("streamable_http_client", "streamablehttp_client"):
         if http_mod is not None and hasattr(http_mod, name):
             do(http_mod, name, hinting)
+    if http_mod is not None and hasattr(http_mod, "StreamableHTTPTransport"):
+        do(http_mod.StreamableHTTPTransport, "__init__", hinting_init)
     quiet_fastmcp()
 
 

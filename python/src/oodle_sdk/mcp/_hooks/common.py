@@ -35,6 +35,9 @@ class TransportHint:
 
     kind: str
     url: str | None = None
+    # A hint that a transport object left, not a factory: nothing resets it,
+    # so the first session that reads it also clears it.
+    once: bool = False
 
 
 # A transport factory (streamable HTTP, stdio) runs in the caller's context
@@ -160,7 +163,10 @@ class Hooks:
     def client_transport(self, key: Any) -> TransportInfo:
         transport = self._client_transports.get(key)
         if transport is None:
-            transport = transport_from_hint(transport_hint.get())
+            hint = transport_hint.get()
+            if hint is not None and hint.once:
+                transport_hint.set(None)
+            transport = transport_from_hint(hint)
             self.set_client_transport(key, transport)
         return transport
 
@@ -388,6 +394,24 @@ def unpatch(owner: Any, name: str) -> None:
         delattr(owner, name)
     else:
         setattr(owner, name, original)
+
+
+def hinting_init(kind: str, original: Any) -> Any:
+    """Wrap a transport class's ``__init__`` so the session after it knows the URL.
+
+    The factory wrapper above does not reach a host that bound the factory's
+    name before the SDK was installed (``from ... import ...``); the class
+    attribute is read at call time, so this one does.
+    """
+
+    def __init__(self: Any, url: Any = None, *args: Any, **kwargs: Any) -> None:
+        original(self, url, *args, **kwargs)
+        if transport_hint.get() is None:
+            transport_hint.set(
+                TransportHint(kind, url if isinstance(url, str) else None, once=True)
+            )
+
+    return __init__
 
 
 def hinting_factory(kind: str, original: Any) -> Any:
