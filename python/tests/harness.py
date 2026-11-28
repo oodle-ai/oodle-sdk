@@ -207,6 +207,7 @@ def _config(
         capture_content=raw.get("capture_content"),
         max_content_chars=raw.get("max_content_chars"),
         redact_keys=raw.get("redact_keys", ()),
+        keep_keys=raw.get("keep_keys", ()),
         trace_notifications=raw.get("trace_notifications", False),
         augment_instructions=raw.get("augment_instructions", True),
         intent=intent,
@@ -218,17 +219,29 @@ def _config(
     )
 
 
-def _transport(fixture: Mapping[str, Any]) -> TransportInfo:
+def _item_http(fixture: Mapping[str, Any], item: Mapping[str, Any]) -> dict[str, Any]:
+    """The HTTP facts of one exchange item: the fixture's, with the item's on top."""
+    base = fixture["transport"].get("http")
+    if base is None:
+        return {}
+    over = item.get("http", {})
+    headers = {k.lower(): v for k, v in base.get("headers", {}).items()}
+    headers.update({k.lower(): v for k, v in over.get("headers", {}).items()})
+    return {
+        "headers": headers,
+        "http_version": base.get("http_version"),
+        "url": base.get("url"),
+        "peer_address": over.get("peer_address", base.get("peer_address")),
+    }
+
+
+def _transport(
+    fixture: Mapping[str, Any], item: Mapping[str, Any], session: SessionState
+) -> TransportInfo:
     raw = fixture["transport"]
-    http_raw = raw.get("http")
-    session = SessionState(session_id=(http_raw or {}).get("session_id"))
     http = None
-    if http_raw is not None:
-        http = HttpInfo(
-            headers={k.lower(): v for k, v in http_raw.get("headers", {}).items()},
-            http_version=http_raw.get("http_version"),
-            url=http_raw.get("url"),
-        )
+    if raw.get("http") is not None:
+        http = HttpInfo(**_item_http(fixture, item))
     return TransportInfo(kind=raw["kind"], http=http, session=session)
 
 
@@ -259,6 +272,9 @@ class Run:
     handler_context: list[Any] = field(default_factory=list)
     sent_requests: list[Any] = field(default_factory=list)
     replies: list[Any] = field(default_factory=list)
+    # Span id -> the request that opened it, for the invariants every
+    # request span must satisfy without a line in the fixture.
+    request_of: dict[int, Mapping[str, Any]] = field(default_factory=dict)
 
 
 def run_fixture(fixture: Mapping[str, Any]) -> Run:
@@ -287,7 +303,9 @@ def run_fixture(fixture: Mapping[str, Any]) -> Run:
         prompts=[p["name"] for p in server_raw.get("prompts", [])],
         instructions=server_raw.get("instructions"),
     )
-    transport = _transport(fixture)
+    session = SessionState(
+        session_id=(fixture["transport"].get("http") or {}).get("session_id")
+    )
     run = Run(
         spans=[], by_name={}, metrics={}, logs=capture.records, hook_calls=hook_calls
     )
@@ -302,15 +320,21 @@ def run_fixture(fixture: Mapping[str, Any]) -> Run:
                 meter_provider=meter_provider,
             )
             for item in fixture["exchange"]:
+                transport = _transport(fixture, item, session)
                 inbound = core.receive(item["request"], transport)
+                run.request_of[inbound.span.get_span_context().span_id] = item[
+                    "request"
+                ]
                 with inbound:
                     run.handler_requests.append(inbound.dispatch)
                     if inbound.dispatch is not None:
                         current = trace.get_current_span()
+                        trace_id = current.get_span_context().trace_id
                         run.handler_context.append(
                             {
                                 "baggage": dict(baggage.get_all()),
                                 "current_span": getattr(current, "name", None),
+                                "trace_id": f"{trace_id:032x}",
                             }
                         )
                     else:
@@ -321,7 +345,11 @@ def run_fixture(fixture: Mapping[str, Any]) -> Run:
                 config, tracer_provider=tracer_provider, meter_provider=meter_provider
             )
             for item in fixture["exchange"]:
+                transport = _transport(fixture, item, session)
                 outbound = client.send(item["request"], transport)
+                run.request_of[outbound.span.get_span_context().span_id] = item[
+                    "request"
+                ]
                 with outbound:
                     run.sent_requests.append(outbound.wire)
                     reply = item.get("reply")
@@ -376,6 +404,7 @@ def check(fixture: Mapping[str, Any], run: Run) -> None:
         if key in expect:
             match(expect[key], getattr(run, key), key, spans)
     _check_spans(fixture, expect["spans"], run)
+    _check_invariants(fixture, run)
     _check_metrics(expect["metrics"], run.metrics)
     if "log" in expect:
         _check_logs(expect["log"], run.logs)
@@ -383,17 +412,77 @@ def check(fixture: Mapping[str, Any], run: Run) -> None:
         match(expect["feedback_hook"], run.hook_calls, "feedback_hook", spans)
 
 
-def _span_ids(fixture: Mapping[str, Any]) -> tuple[int | None, set[int]]:
-    ambient = fixture.get("ambient", {}).get("traceparent")
-    ambient_id = int(ambient.split("-")[2], 16) if ambient else None
-    metas: set[int] = set()
+@dataclass
+class ContextIds:
+    """The span ids of the three contexts a fixture can name."""
+
+    ambient: int | None
+    meta: set[int]
+    http: set[int]
+
+    def accepts(self, kind: str, span_id: int) -> bool:
+        if kind == "ambient":
+            return span_id == self.ambient
+        if kind == "meta":
+            return span_id in self.meta
+        return span_id in self.http
+
+
+def _traceparent_span_id(value: Any) -> int | None:
+    if not isinstance(value, str):
+        return None
+    parts = value.split("-")
+    if len(parts) == 4 and len(parts[2]) == 16 and parts[2] != "0" * 16:
+        return int(parts[2], 16)
+    return None
+
+
+def _context_ids(fixture: Mapping[str, Any]) -> ContextIds:
+    ids = ContextIds(
+        ambient=_traceparent_span_id(fixture.get("ambient", {}).get("traceparent")),
+        meta=set(),
+        http=set(),
+    )
     for item in fixture["exchange"]:
-        tp = item["request"].get("params", {}).get("_meta", {}).get("traceparent")
-        if isinstance(tp, str):
-            parts = tp.split("-")
-            if len(parts) == 4 and len(parts[2]) == 16 and parts[2] != "0" * 16:
-                metas.add(int(parts[2], 16))
-    return ambient_id, metas
+        meta = _traceparent_span_id(
+            item["request"].get("params", {}).get("_meta", {}).get("traceparent")
+        )
+        if meta is not None:
+            ids.meta.add(meta)
+        http = _traceparent_span_id(
+            _item_http(fixture, item).get("headers", {}).get("traceparent")
+        )
+        if http is not None:
+            ids.http.add(http)
+    return ids
+
+
+def _check_invariants(fixture: Mapping[str, Any], run: Run) -> None:
+    """What every request span records, so fixtures do not repeat it."""
+    transport = "tcp" if fixture["transport"]["kind"] == "streamable_http" else "pipe"
+    for span in run.spans:
+        if span.kind.name not in ("SERVER", "CLIENT"):
+            continue
+        request = run.request_of.get(span.context.span_id)
+        if request is None:
+            raise MismatchError(f"span {span.name!r} belongs to no request")
+        attributes = dict(span.attributes or {})
+        want: dict[str, Any] = {
+            "mcp.method.name": request["method"],
+            "network.transport": transport,
+        }
+        if request.get("id") is not None:
+            want["jsonrpc.request.id"] = str(request["id"])
+        elif "jsonrpc.request.id" in attributes:
+            raise MismatchError(
+                f"span {span.name!r}: jsonrpc.request.id on a request without an id"
+            )
+        for key, value in want.items():
+            if attributes.get(key) != value:
+                raise MismatchError(
+                    f"span {span.name!r}: invariant {key} expected {value!r}, "
+                    f"got {attributes.get(key)!r}"
+                )
 
 
 def _check_spans(
@@ -404,7 +493,7 @@ def _check_spans(
             f"spans: expected {len(expected)}, got {len(run.spans)}: "
             f"{[s.name for s in run.spans]}"
         )
-    ambient_id, meta_ids = _span_ids(fixture)
+    ids = _context_ids(fixture)
     for i, (want, span) in enumerate(zip(expected, run.spans, strict=True)):
         path = f"spans[{i}]"
         if span.name != want["name"]:
@@ -428,7 +517,7 @@ def _check_spans(
                 run.by_name,
             )
         if "parent" in want:
-            _check_parent(want["parent"], span, run, ambient_id, meta_ids, path)
+            _check_parent(want["parent"], span, run, ids, path)
         if "trace_id" in want:
             match(
                 want["trace_id"],
@@ -443,14 +532,9 @@ def _check_spans(
                     f"{path}.links: expected {want['links']}, got {len(got)} links"
                 )
             for kind, span_id in zip(want["links"], got, strict=True):
-                target = ambient_id if kind == "ambient" else None
-                if kind == "ambient" and span_id != target:
+                if not ids.accepts(kind, span_id):
                     raise MismatchError(
-                        f"{path}.links: expected the ambient span, got {span_id:016x}"
-                    )
-                if kind == "meta" and span_id not in meta_ids:
-                    raise MismatchError(
-                        f"{path}.links: expected a _meta span, got {span_id:016x}"
+                        f"{path}.links: expected the {kind} span, got {span_id:016x}"
                     )
         attributes = dict(span.attributes or {})
         match(want["attributes"], attributes, f"{path}.attributes", run.by_name)
@@ -471,8 +555,7 @@ def _check_parent(
     want: Any,
     span: ReadableSpan,
     run: Run,
-    ambient_id: int | None,
-    meta_ids: set[int],
+    ids: ContextIds,
     path: str,
 ) -> None:
     parent = span.parent
@@ -481,12 +564,11 @@ def _check_parent(
             raise MismatchError(
                 f"{path}.parent: expected none, got {parent.span_id:016x}"
             )
-    elif want == "ambient":
-        if parent is None or parent.span_id != ambient_id:
-            raise MismatchError(f"{path}.parent: expected the ambient span")
-    elif want == "meta":
-        if parent is None or parent.span_id not in meta_ids:
-            raise MismatchError(f"{path}.parent: expected a _meta span, got {parent}")
+    elif isinstance(want, str):
+        if parent is None or not ids.accepts(want, parent.span_id):
+            raise MismatchError(
+                f"{path}.parent: expected the {want} span, got {parent}"
+            )
     else:
         # Two spans can share a name; the parent is any one of them.
         candidates = {s.context.span_id for s in run.spans if s.name == want["span"]}

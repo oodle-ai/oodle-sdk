@@ -138,6 +138,9 @@ class _Operation:
         self._start = time.perf_counter()
         self._done = False
         self.error_type: str | None = None
+        # The five caller-error codes are not failures of a server, but a
+        # client did send a request that failed, so the client counts them.
+        self._caller_codes_are_errors = isinstance(core, ClientCore)
 
     def __enter__(self) -> Any:
         return self
@@ -177,7 +180,10 @@ class _Operation:
         if error is not None and isinstance(code, int):
             self.facts.attributes[semconv.RPC_STATUS_CODE] = str(code)
             self.span.set_attribute(semconv.RPC_STATUS_CODE, str(code))
-            if code not in semconv.NOT_SERVER_ERROR_CODES:
+            if (
+                code not in semconv.NOT_SERVER_ERROR_CODES
+                or self._caller_codes_are_errors
+            ):
                 self._set_error(str(code), as_str(error.get("message")) or "")
             return
         result = as_object(reply.get("result"))
@@ -317,9 +323,9 @@ class _CoreBase:
         self.settings = config if isinstance(config, Settings) else resolve(config)
         self.tracer = trace.get_tracer(TRACER_NAME, __version__, tracer_provider)
         self.instruments = Instruments(meter_provider)
-        self.redactor = Redactor(self.settings.redact_keys)
+        self.redactor = Redactor(self.settings.redact_keys, self.settings.keep_keys)
         self.domain = DomainAttributes(self.settings)
-        self.feedback = Feedback(self.settings.feedback)
+        self.feedback = Feedback(self.settings.feedback, self.redactor)
         self.intent = Intent(self.settings.intent, self.feedback.tool_names())
 
     def content(self, value: Any) -> str:
@@ -513,9 +519,9 @@ class ServerCore(_CoreBase):
         if version:
             attrs[semconv.MCP_PROTOCOL_VERSION] = version
         if transport.http:
-            forwarded = transport.http.header("x-forwarded-for")
-            if forwarded and forwarded.split(",", 1)[0].strip():
-                attrs[semconv.CLIENT_ADDRESS] = forwarded.split(",", 1)[0].strip()
+            address = transport.http.client_address()
+            if address:
+                attrs[semconv.CLIENT_ADDRESS] = address
             user_agent = transport.http.header("user-agent")
             if user_agent:
                 attrs[semconv.USER_AGENT_ORIGINAL] = user_agent
@@ -849,13 +855,18 @@ class ClientCore(_CoreBase):
             token = otel_context.attach(ctx)
 
         # The configured global propagator writes the keys, so a deployment
-        # that uses another format gets that format here too. Keys the
-        # caller set stay.
+        # that uses another format gets that format here too. The keys the
+        # propagator owns are overwritten: a stale traceparent the caller
+        # copied from another message would break the trace in silence.
+        # Every other key the caller set stays.
         carrier: dict[str, str] = {}
         propagate.inject(carrier, context=ctx)
-        new_meta = dict(meta)
-        for key, value in carrier.items():
-            new_meta.setdefault(key, value)
+        new_meta = {
+            k: v
+            for k, v in meta.items()
+            if k not in propagate.get_global_textmap().fields
+        }
+        new_meta.update(carrier)
         wire = dict(message)
         if new_meta:
             wire["params"] = {**params, "_meta": new_meta}

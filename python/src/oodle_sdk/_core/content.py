@@ -37,7 +37,6 @@ CREDENTIAL_KEY_SUFFIXES: Final = (
     "credential",
     "credentials",
     "bearer",
-    "clientsecret",
 )
 _CREDENTIAL_VALUE = re.compile(r"^(Bearer|Basic) \S+")
 _KEY_NOISE = re.compile(r"[-_ ]")
@@ -52,13 +51,20 @@ def normalize_key(key: str) -> str:
 class Redactor:
     """Redacts credential-like keys and values and binary content."""
 
-    def __init__(self, extra_keys: Iterable[str] = ()) -> None:
+    def __init__(
+        self, extra_keys: Iterable[str] = (), keep_keys: Iterable[str] = ()
+    ) -> None:
         self._suffixes: tuple[str, ...] = CREDENTIAL_KEY_SUFFIXES + tuple(
             normalize_key(k) for k in extra_keys
         )
+        # The ends-with rule on "token" also hits pagination keys that a
+        # person needs to debug a call. A kept key wins over the list.
+        self._keep = frozenset(normalize_key(k) for k in keep_keys)
 
     def is_credential_key(self, key: str) -> bool:
         norm = normalize_key(key)
+        if norm in self._keep:
+            return False
         return any(norm == s or norm.endswith(s) for s in self._suffixes)
 
     def redact(self, value: Any) -> Any:

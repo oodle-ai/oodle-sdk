@@ -93,6 +93,7 @@ class McpConfig:
     capture_content: bool | None = None
     max_content_chars: int | None = None
     redact_keys: Sequence[str] = ()
+    keep_keys: Sequence[str] = ()
     trace_notifications: bool = False
     augment_instructions: bool = True
     intent: IntentConfig | bool = True
@@ -110,6 +111,7 @@ class Settings:
     capture_content: bool
     max_content_chars: int
     redact_keys: tuple[str, ...]
+    keep_keys: tuple[str, ...]
     trace_notifications: bool
     augment_instructions: bool
     intent: IntentConfig
@@ -172,6 +174,7 @@ def resolve(config: McpConfig | None = None) -> Settings:
         capture_content=_capture_content(config.capture_content),
         max_content_chars=_max_content_chars(config.max_content_chars),
         redact_keys=tuple(config.redact_keys),
+        keep_keys=tuple(config.keep_keys),
         trace_notifications=config.trace_notifications,
         augment_instructions=config.augment_instructions,
         intent=_feature(config.intent, ENV_INTENT, IntentConfig),

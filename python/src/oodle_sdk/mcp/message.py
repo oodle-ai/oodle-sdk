@@ -8,6 +8,7 @@ so the golden fixtures can drive it without a live library.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
@@ -43,6 +44,9 @@ class HttpInfo:
     headers: Mapping[str, str] = field(default_factory=dict[str, str])
     http_version: str | None = None
     url: str | None = None
+    # Server side: the address of the connection peer, when the transport
+    # gives it. It is the client only when no proxy sits in between.
+    peer_address: str | None = None
 
     def header(self, name: str) -> str | None:
         name = name.lower()
@@ -50,6 +54,20 @@ class HttpInfo:
             if key.lower() == name:
                 return value
         return None
+
+    def client_address(self) -> str | None:
+        """The client behind any proxy: XFF, then Forwarded, then the peer."""
+        forwarded_for = self.header("x-forwarded-for")
+        if forwarded_for:
+            first = forwarded_for.split(",", 1)[0].strip()
+            if first:
+                return first
+        forwarded = self.header("forwarded")
+        if forwarded:
+            address = _forwarded_for(forwarded)
+            if address:
+                return address
+        return self.peer_address or None
 
     def server_address(self) -> tuple[str | None, int | None]:
         if not self.url:
@@ -95,6 +113,23 @@ class ProviderRequest:
     client_version: str | None = None
     session_id: str | None = None
     headers: Mapping[str, str] = field(default_factory=dict[str, str])
+
+
+_FORWARDED_FOR = re.compile(r"(?:^|[;,]\s*)for=(\"?)([^;,\"]+)\1", re.IGNORECASE)
+
+
+def _forwarded_for(value: str) -> str | None:
+    """The first `for=` node of a Forwarded header, without its port."""
+    match = _FORWARDED_FOR.search(value)
+    if match is None:
+        return None
+    node = match.group(2).strip()
+    if node.startswith("["):
+        # An IPv6 node is bracketed; the port follows the closing bracket.
+        end = node.find("]")
+        return node[1:end] if end > 0 else None
+    host, _, _port = node.rpartition(":")
+    return host or node
 
 
 def params_of(message: Mapping[str, Any]) -> dict[str, Any]:

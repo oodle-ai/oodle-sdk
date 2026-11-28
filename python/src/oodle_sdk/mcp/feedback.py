@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from typing import Any, Final
 
 from oodle_sdk._core import semconv
-from oodle_sdk._core.content import dumps
+from oodle_sdk._core.content import Redactor, dumps
 from oodle_sdk.mcp.config import FeedbackConfig
 
 logger = logging.getLogger("oodle_sdk.mcp.feedback")
@@ -294,8 +294,11 @@ def _text(value: Any) -> str:
 class Feedback:
     """Lists the feedback tools and turns a call into a report."""
 
-    def __init__(self, config: FeedbackConfig) -> None:
+    def __init__(
+        self, config: FeedbackConfig, redactor: Redactor | None = None
+    ) -> None:
         self._config = config
+        self._redactor = redactor or Redactor()
 
     @property
     def enabled(self) -> bool:
@@ -413,6 +416,12 @@ class Feedback:
             )
             fields = _FEATURE_FIELDS
         values = {key: _text(arguments.get(key)) for key in fields}
+        # "none" is what the schema offers an agent that reports no tool; as a
+        # tool name it would mislead a dashboard.
+        if values.get("tool_name", "").strip().lower() in ("", "none"):
+            values["tool_name"] = ""
+        if values.get("arguments"):
+            values["arguments"] = self._redact_arguments(values["arguments"])
         return FeedbackReport(
             id=uuid.uuid4().hex,
             type=kind,
@@ -431,6 +440,14 @@ class Feedback:
             trace_id=trace_id,
             attributes=dict(domain),
         )
+
+    def _redact_arguments(self, text: str) -> str:
+        """The failed call's arguments are content; redact them like any other."""
+        try:
+            parsed = json.loads(text)
+        except ValueError:
+            return text
+        return dumps(self._redactor.redact(parsed))
 
     def reply(self, report: FeedbackReport) -> dict[str, Any]:
         body = {

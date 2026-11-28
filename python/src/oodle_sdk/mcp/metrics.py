@@ -111,10 +111,13 @@ def metric_attributes(
     if isinstance(prompt, str):
         out[semconv.GEN_AI_PROMPT_NAME] = guard(prompt, known_prompts)
     for key in (
+        semconv.GEN_AI_OPERATION_NAME,
         semconv.ERROR_TYPE,
         semconv.RPC_STATUS_CODE,
         semconv.MCP_PROTOCOL_VERSION,
         semconv.NETWORK_TRANSPORT,
+        semconv.NETWORK_PROTOCOL_NAME,
+        semconv.NETWORK_PROTOCOL_VERSION,
         semconv.SERVER_ADDRESS,
         semconv.SERVER_PORT,
     ):
