@@ -1,0 +1,32 @@
+name: public
+
+# This repository is public. The check refuses references to internal
+# systems in the tracked files and in the commit messages of a pull request.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: No internal reference
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The commit messages of the whole pull request are checked.
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+          enable-cache: false
+      - name: Tracked files and commit messages
+        run: |
+          if [ -n "${{ github.base_ref }}" ]; then
+            uv run spec/tools/check_public.py --commits "origin/${{ github.base_ref }}..HEAD"
+          else
+            uv run spec/tools/check_public.py
+          fi

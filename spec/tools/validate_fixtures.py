@@ -33,7 +33,7 @@ FEEDBACK_SCHEMA = SPEC / "mcp" / "feedback.schema.json"
 # Section titles the parsers split on. A rename in the document must
 # change these too, so they live in one place.
 PROPOSED_NAMES_TITLE = "## 11. Proposed names"
-MOVED_NAMES_TITLE = "### Names that moved"
+PROPOSED_NAMES_END = "### Hosts with names of their own"
 COVERAGE_TITLE = "## Fixture coverage"
 
 MATCHERS = {
@@ -90,15 +90,8 @@ def documented_attributes() -> set[str]:
 
 def proposed_names() -> set[str]:
     text = ATTRIBUTES.read_text(encoding="utf-8")
-    section = text.split(PROPOSED_NAMES_TITLE, 1)[-1].split(MOVED_NAMES_TITLE, 1)[0]
+    section = text.split(PROPOSED_NAMES_TITLE, 1)[-1].split(PROPOSED_NAMES_END, 1)[0]
     return set(TABLE_ROW_NAME.findall(section))
-
-
-def documented_moved_names() -> set[str]:
-    """Vendor names that attributes.md lists only as groot's old names."""
-    text = ATTRIBUTES.read_text(encoding="utf-8")
-    section = text.split(MOVED_NAMES_TITLE, 1)[-1]
-    return set(re.findall(r"`([a-z_]+(?:\.[a-z_]+)+)`", section))
 
 
 def rule_ids() -> set[str]:
@@ -301,10 +294,9 @@ def main() -> None:
     proposed = proposed_names()
     if not proposed:
         errors.append("attributes.md has no proposed-names table")
-    moved = documented_moved_names()
     for key in sorted(known_attributes):
-        if key.startswith(FORBIDDEN_PREFIXES) and key not in moved:
-            errors.append(f"attributes.md documents {key!r}, a vendor name, outside the migration table")
+        if key.startswith(FORBIDDEN_PREFIXES):
+            errors.append(f"attributes.md documents {key!r}, a vendor name")
     known_rules = rule_ids()
 
     files = sorted(p for p in FIXTURES.glob("*.json") if p.name != "fixture.schema.json")

@@ -33,9 +33,9 @@ Prior art, all with their own names:
   it cannot find. The report is an event, not a span attribute.
 - Braintrust documents an intent argument pattern and a `send_feedback` tool
   pattern for MCP servers, recorded as span fields in its own schema.
-- Oodle's MCP server (groot) records `oodle.tool.intent` on the `tools/call`
-  span and `oodle.feedback.*` attributes on an `execute_tool report_bug` span,
-  with a counter per report kind.
+- An existing production MCP server records a vendor-prefixed intent
+  attribute on the `tools/call` span and vendor-prefixed feedback attributes
+  on an `execute_tool report_bug` span, with a counter per report kind.
 
 Each backend therefore needs a per-vendor mapping to show "what did agents try
 to do" and "what did agents report". The concept is the same in every case and

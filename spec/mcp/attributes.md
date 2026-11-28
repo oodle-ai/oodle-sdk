@@ -103,12 +103,13 @@ when `trace_notifications` is on.
 
 ## 3. The `execute_tool` helper span and the feedback span
 
-A host application that runs tools behind a wrapper tool (groot's `call_tool`
-and code mode) needs one span for each real tool run, because the request span
-names only the wrapper. The SDK gives a helper for this span. The feedback
+A host application that runs tools behind a wrapper tool (a `call_tool` tool
+that dispatches to the real tools, or a code-mode tool that runs scripts)
+needs one span for each real tool run, because the request span names only
+the wrapper. The SDK gives a helper for this span. The feedback
 tools use the same helper, so a report always sits on an
 `execute_tool {tool}` span; the span name `execute_tool report_bug` does not
-change, because the bug-report sweep reads it.
+change, because readers query it by name.
 
 - **Name:** `execute_tool {gen_ai.tool.name}`.
 - **Kind:** `INTERNAL`.
@@ -456,25 +457,11 @@ change. The draft upstream issue is
 | `gen_ai.feedback.reports` | counter | |
 | `mcp.resource.contents` | span attribute | `mcp.resource.uri`; the draft proposes it beside `gen_ai.tool.call.result` |
 
-### Names that moved from groot
+### Hosts with names of their own
 
-The Oodle service groot recorded vendor names before this SDK existed. The
-groot migration moves every reader (the bug-report sweep, saved queries,
-dashboards) to the names on the right. Groot does not send both.
-
-| groot today | SDK |
-| --- | --- |
-| `oodle.tool.intent`, `oodle.feedback.goal` | `gen_ai.tool.call.intent` |
-| `oodle.feedback.kind` (`bug`, `feature`) | `gen_ai.feedback.type` (`bug`, `feature_request`) |
-| `oodle.feedback.id`, `.category`, `.severity`, `.summary`, `.actual`, `.expected`, `.workaround`, `.proposal`, `.model` | `gen_ai.feedback.` + the same suffix |
-| `oodle.feedback.tool_name` | `gen_ai.feedback.tool.name` |
-| `oodle.feedback.arguments` | `gen_ai.feedback.tool.call.arguments` |
-| `oodle.feedback.client` | `mcp.client.name` on the same span |
-| `tool.result_preview` | `gen_ai.tool.call.result` |
-| `rpc.response.status_code` | `rpc.status_code` |
-| counter `groot_mcp_agent_feedback_total` | `gen_ai.feedback.reports` (groot keeps its own counter through `on_feedback`) |
-| metric label value `other` | `_OTHER` |
-
-Out of scope for the SDK: `oodle.instance`, `oodle.user`, `oodle.query.source`
-and `user.email`. They are tenant and caller attributes of the Oodle services;
-groot adds them through `attributes_provider` and `metric_attributes`.
+A host that recorded vendor-prefixed names before it adopted the SDK moves
+every reader (saved queries, dashboards, alerts) to the names in this
+section. The SDK sends one name for one value, never both. A vendor prefix
+stays correct for the tenant and caller attributes of a host; they come
+through `attributes_provider` and `metric_attributes` (section 9) and the
+SDK never names them.

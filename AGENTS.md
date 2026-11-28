@@ -17,10 +17,10 @@ agent observability comes later as a sibling module in the same packages.
 - Names: an existing semantic-convention name when one fits, else a name
   proposed upstream in the `gen_ai` namespace, listed in
   `spec/mcp/attributes.md` section 11 and kept in ONE constants module per
-  language, marked proposed. **No `oodle.*` name in the SDK**: vendor
+  language, marked proposed. **No vendor-prefixed name in the SDK**: vendor
   attributes come from the host application through domain attributes
-  (section 9). The validator refuses an `oodle.` key in a fixture. The span
-  name `execute_tool report_bug` stays: the bug-report sweep reads it.
+  (section 9). The validator refuses a vendor-prefixed key in a fixture. The
+  span name `execute_tool report_bug` stays: readers query it by name.
 - `spec/upstream/semconv-proposal.md` is a draft. Do not file it; a
   maintainer does, or approves it first.
 
@@ -37,6 +37,17 @@ agent observability comes later as a sibling module in the same packages.
   live MCP library, so they stay deterministic across library versions.
   Library-specific behaviour (how a library answers an unknown tool) is a
   matrix test, not a fixture.
+
+## Public repository
+
+This repository is public. Nothing in it names an internal service, host,
+region, deployment, dashboard, ticket, automation or tool of the company:
+not in code, docs, fixtures, comments, commit messages, PR text or review
+replies. Write every rule as a general one ("a host that runs tools behind a
+wrapper tool"), never as the case of one internal host. The company name,
+`oodle.ai`, `docs.oodle.ai`, the package names and public standards and
+projects are fine. `spec/tools/check_public.py` fails CI on the terms it
+knows; check commit messages and PR text by hand before each push.
 
 ## Language
 

@@ -68,8 +68,8 @@ call. The recorded value is cut to `max_content_chars`.
 
 - The request span (`tools/call {tool}`) gets `gen_ai.tool.call.intent`.
 - The `execute_tool` helper span gets a copy of `gen_ai.tool.call.intent`, so
-  a query on the tool span finds it (groot's wrapper tools run the real tool
-  inside `call_tool`).
+  a query on the tool span finds it (a host can run the real tool inside a
+  wrapper tool).
 - The `goal` argument of the feedback tools is recorded under the same name on
   the feedback span: it is the same concept, what the user asked for.
 

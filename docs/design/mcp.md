@@ -12,7 +12,7 @@ Give MCP server authors one open-source SDK (TypeScript and Python) that:
 2. Sends traces and metrics through the OpenTelemetry API only, so any OTLP backend gets the data (Oodle first).
 3. Adds agent **intent** on each tool call and agent **feedback** (`report_bug`, `request_feature`). Both are on by default and each one can be turned off.
 4. Propagates trace context correctly from client to server through `params._meta`, on every transport.
-5. Replaces groot's own MCP tracing, intent and feedback code.
+5. Lets a host application that has its own MCP tracing, intent and feedback code replace it with the SDK.
 
 MCP is the first module. Agent observability (LLM calls, agent runs) comes later, in the same packages, as a sibling module.
 
@@ -64,7 +64,7 @@ Follow the OpenTelemetry GenAI MCP conventions (`open-telemetry/semantic-convent
 Server span, kind SERVER, name `{mcp.method.name} {target}`, where target is the tool or prompt name (never the resource URI by default):
 
 - `mcp.method.name`, `jsonrpc.request.id`, `mcp.protocol.version`, `mcp.session.id` (when the transport has one), `gen_ai.operation.name` (`execute_tool`), `gen_ai.tool.name`, `gen_ai.prompt.name`, `mcp.resource.uri` (Opt-In), `network.transport`, `network.protocol.name/version`, `client.address` (on HTTP: first `X-Forwarded-For` hop, else first `Forwarded` `for=`, else the peer address), `user_agent.original`.
-- `mcp.client.name/version`: from `initialize`, from `_meta["io.modelcontextprotocol/clientInfo"]` (2026-07-28), or from the User-Agent when neither exists (groot does this today).
+- `mcp.client.name/version`: from `initialize`, from `_meta["io.modelcontextprotocol/clientInfo"]` (2026-07-28), or from the User-Agent when neither exists.
 - Errors: a JSON-RPC error gives `rpc.status_code` and `error.type` = the code. The codes that mean a bad request (-32700, -32600, -32601, -32602, -32002) keep status UNSET. A tool result with `isError: true` gives `error.type=tool_error` and status ERROR with the first text. An exception that reaches the SDK itself gives the exception class name; this happens on the `execute_tool` helper span, because every supported library turns a tool exception into an `isError` result before the dispatch hook sees it, so the request span shows `tool_error`.
 - With content capture on (the default): `gen_ai.tool.call.arguments` and `gen_ai.tool.call.result`, cut to a configurable limit (default 4000 characters), with credential-like keys and binary content redacted (`keep_keys` spares named keys such as pagination tokens). The same rules run on the arguments text of a bug report.
 - Notifications: a span for each incoming and outgoing notification is optional (off by default, to keep traces small).
@@ -73,39 +73,38 @@ Client span, kind CLIENT: the same name and attributes, plus `server.address` an
 
 If an outer GenAI instrumentation already has an `execute_tool` span open for the same tool, the SDK adds its attributes to that span and does not open another one (the conventions ask for this).
 
-## 4a. Attribute names (decided 2026-11-28: no `oodle.*` names in the SDK)
+## 4a. Attribute names (decided 2026-11-28: no vendor-prefixed names in the SDK)
 
-Rule, from the OpenTelemetry naming guide (`semantic-conventions/docs/general/naming.md`): use an existing semantic-convention name when one fits. When no name exists and the concept is useful outside one company, propose it upstream. The SDK uses the proposed name and keeps every proposed name in one constants module, marked `proposed`, so a rename upstream is one change. Agent intent and agent feedback apply to every MCP server and to the later agent module, so they go in the `gen_ai` namespace, not under `oodle.` or `mcp.`.
+Rule, from the OpenTelemetry naming guide (`semantic-conventions/docs/general/naming.md`): use an existing semantic-convention name when one fits. When no name exists and the concept is useful outside one company, propose it upstream. The SDK uses the proposed name and keeps every proposed name in one constants module, marked `proposed`, so a rename upstream is one change. Agent intent and agent feedback apply to every MCP server and to the later agent module, so they go in the `gen_ai` namespace, not under a vendor prefix or `mcp.`.
 
-| Today in groot | SDK name | Source |
+| SDK name | Source | Reason |
 |---|---|---|
-| `oodle.tool.intent` | `gen_ai.tool.call.intent` | proposed, beside `gen_ai.tool.call.arguments` |
-| `oodle.feedback.kind` (`bug`, `feature`) | `gen_ai.feedback.type` (`bug`, `feature_request`) | proposed |
-| `oodle.feedback.id` | `gen_ai.feedback.id` | proposed |
-| `oodle.feedback.category` | `gen_ai.feedback.category` | proposed |
-| `oodle.feedback.severity` | `gen_ai.feedback.severity` | proposed |
-| `oodle.feedback.summary`, `.actual`, `.expected`, `.workaround`, `.proposal` | `gen_ai.feedback.summary`, `.actual`, `.expected`, `.workaround`, `.proposal` | proposed |
-| `oodle.feedback.goal` | `gen_ai.tool.call.intent` on the feedback span | same concept as intent, so one name |
-| `oodle.feedback.tool_name` (the tool the report is about) | `gen_ai.feedback.tool.name` | proposed; `gen_ai.tool.name` on this span is `report_bug` |
-| `oodle.feedback.arguments` | `gen_ai.feedback.tool.call.arguments` | proposed |
-| `oodle.feedback.model` | `gen_ai.feedback.model` | proposed; not `gen_ai.request.model`, because a span with that name looks like an LLM call to GenAI views |
-| `oodle.feedback.client` | `mcp.client.name` (already on the span) | existing; the copy goes |
-| `tool.result_preview` | `gen_ai.tool.call.result` | existing; the copy goes |
-| `rpc.response.status_code` | `rpc.status_code` | existing |
-| metric `oodle.mcp.feedback.reports` | `gen_ai.feedback.reports` (counter: `gen_ai.feedback.type`, `.category`, `.severity`, `gen_ai.feedback.tool.name`) | proposed |
-| metric `oodle.mcp.tool.intent.calls` | dropped; count spans that have `gen_ai.tool.call.intent` | |
+| `gen_ai.tool.call.intent` | proposed | beside `gen_ai.tool.call.arguments`; also the `goal` of a feedback report, which is the same concept |
+| `gen_ai.feedback.type` (`bug`, `feature_request`) | proposed | |
+| `gen_ai.feedback.id` | proposed | |
+| `gen_ai.feedback.category` | proposed | |
+| `gen_ai.feedback.severity` | proposed | |
+| `gen_ai.feedback.summary`, `.actual`, `.expected`, `.workaround`, `.proposal` | proposed | |
+| `gen_ai.feedback.tool.name` (the tool the report is about) | proposed | `gen_ai.tool.name` on this span is `report_bug` |
+| `gen_ai.feedback.tool.call.arguments` | proposed | |
+| `gen_ai.feedback.model` | proposed | not `gen_ai.request.model`, because a span with that name looks like an LLM call to GenAI views |
+| `mcp.client.name` for the client that sent a report | existing | already on the span; no copy under a feedback name |
+| `gen_ai.tool.call.result` | existing | no separate preview attribute |
+| `rpc.status_code` | existing | the conventions renamed `rpc.response.status_code` |
+| metric `gen_ai.feedback.reports` (counter: `gen_ai.feedback.type`, `.category`, `.severity`, `gen_ai.feedback.tool.name`) | proposed | |
+| no intent counter | | count the spans that have `gen_ai.tool.call.intent` |
 
 A report also goes out as a span event named `gen_ai.feedback`, with the same attributes, for backends that read events and not span attributes.
 
-Out of scope for the SDK: `oodle.instance`, `oodle.user` and `oodle.query.source`. They are Oodle tenant and caller attributes that Go and Python services share. Groot keeps adding them. A vendor prefix is the correct form for them.
+Out of scope for the SDK: the tenant and caller attributes of a host application. A vendor prefix is the correct form for them, and they come through the domain attributes of section 4b.
 
-Upstream: the goal drafts an issue for `open-telemetry/semantic-conventions-genai` that proposes `gen_ai.tool.call.intent` and the `gen_ai.feedback.*` group, with the PostHog and Braintrust intent and feedback patterns as prior art. Gaurav files it or approves it before it is filed.
+Upstream: `spec/upstream/semconv-proposal.md` drafts an issue for `open-telemetry/semantic-conventions-genai` that proposes `gen_ai.tool.call.intent` and the `gen_ai.feedback.*` group, with the PostHog and Braintrust intent and feedback patterns as prior art. A maintainer files it or approves it before it is filed.
 
-Migration of readers (in the groot PR, section 9): the Production error sweep automation, the team memory note `oodle-mcp.md`, and any saved queries move from `span::oodle.feedback.kind = bug` to `span::gen_ai.feedback.type = bug`. us1, ap1 and eu1 get the new groot at different times, so the sweep queries both names until all three regions run it, and then drops the old name. Groot does not send both names.
+A host that recorded its own names before it adopted the SDK moves every reader (saved queries, dashboards, alerts) to the names above. The SDK sends one name for one value, never both.
 
 ## 4b. Domain attributes (decided 2026-11-28)
 
-A server author can add attributes of their own business domain (tenant, customer, plan, caller role) to the data the SDK makes. The SDK does not know these names; the author gives them. Groot uses this for `oodle.instance`, `oodle.query.source` and `user.email`.
+A server author can add attributes of their own business domain (tenant, customer, plan, caller role) to the data the SDK makes. The SDK does not know these names; the author gives them.
 
 Options (same names in both languages, `camelCase` in TypeScript):
 
@@ -127,10 +126,10 @@ Where the values go:
 
 Rules: a domain attribute never replaces a semantic-convention attribute that the SDK set (the SDK value wins, and the SDK logs a warning once). The SDK names no domain key. Its tests use `example.tenant` and `example.user`.
 
-Groot (section 9) sets:
+Example: a multi-tenant host sets
 
-- `attributes_provider` that reads its context variables (`_req_instance`, `_req_user_email`, `_req_query_source`) and gives `oodle.instance`, `user.email`, `oodle.query.source`. This replaces `_annotate_current_span` for MCP spans and the `oodle.instance` attribute that codemode/server.py sets by hand.
-- `metric_attributes=["oodle.instance"]`, so `mcp_server_operation_duration_seconds` and the feedback counter can be split by instance, as groot's own counter is now. The Grafana dashboard for MCP gets panels by instance for: calls and error rate per tool, p50/p95 duration per tool, intent share, and feedback reports by type and tool.
+- an `attributes_provider` that reads the request context its own middleware set and gives `example.tenant`, `user.email` and the source of the request;
+- `metric_attributes=["example.tenant"]`, so the duration metric and the feedback counter can be split by tenant, while the user email stays off the metrics.
 
 ## 5. Trace context propagation
 
@@ -162,18 +161,18 @@ Cardinality guard: a method outside the MCP method set becomes `_OTHER`, and so 
 
 - On `tools/list`, add an optional string property to each tool's `inputSchema` (named `intent`, configurable). It is not in `required` and has a short description. A tool that already has that property, and the tools in `exclude_tools`, do not change. The feedback tools are always excluded, because they have their own `goal` field.
 - On `tools/call`, take the value out of `arguments` before the library validates them, so the handler and its schema never see it. It goes on the request span (and on the current `execute_tool` span) as **`gen_ai.tool.call.intent`** (section 4a).
-- `recover_from_json_args` (empty by default; groot sets `("input_json", "input")`): take an intent that the agent put inside a JSON string argument, as groot's `_pop_nested_intent` does.
+- `recover_from_json_args` (empty by default): the names of arguments that hold JSON text. When the agent put the intent inside such an argument, the SDK takes it out of that JSON and records it. A host whose tools take a JSON-text argument names those arguments.
 - No length limit at validation, because a long intent must not fail a call. The span value is cut to the attribute limit.
 - Optional text added to the server instructions (`augment_instructions`, on by default) that tells the agent to send an intent and to report problems.
 
 ### Feedback (on by default)
 
-- Two tools, with groot's current lenient schemas: `report_bug` (tool_name, summary, goal, actual; optional expected, arguments, workaround, category, severity, model) and `request_feature` (summary, goal, proposal; optional workaround, tool_name, kind, severity, model). An unknown category or severity maps to a default, so a report is never refused.
+- Two tools, with lenient schemas: `report_bug` (tool_name, summary, goal, actual; optional expected, arguments, workaround, category, severity, model) and `request_feature` (summary, goal, proposal; optional workaround, tool_name, kind, severity, model). An unknown category or severity maps to a default, so a report is never refused.
 - Each tool can be turned off or renamed. The SDK lists both on every `tools/list`, after any filter the server applies, so an agent never has to search for them.
 - A report goes to: the span attributes `gen_ai.feedback.*` (section 4a), a `gen_ai.feedback` span event, the `gen_ai.feedback.reports` counter, a JSON log line on the `oodle_sdk.mcp.feedback` logger, and an `on_feedback(report)` hook. The reply holds `report_id` and a "continue the task" message.
 - Bug hint (on by default when feedback is on): a result with `isError: true` gets one more text item that names `report_bug`. A hook (`should_hint(result)`) lets a server add the hint to other failures.
 
-Names: see section 4a. The sweep moves to the new names in the groot PR.
+Names: see section 4a.
 
 ## 8. Testing
 
@@ -183,25 +182,25 @@ Names: see section 4a. The sweep moves to the new names in the groot PR.
 - Library matrix: Python `mcp` (lowest supported 1.x, latest 1.x, 2.x) and standalone `fastmcp` (2.x and latest), on Python 3.10 to 3.13. TS `@modelcontextprotocol/sdk` (lowest supported 1.x and latest) and `@modelcontextprotocol/server`/`client` 2.x, as CJS and ESM, on Node 20, 22 and 24. Transports: stdio, streamable HTTP stateless and stateful, with JSON and SSE replies.
 - Auto-instrumentation: `opentelemetry-instrument` e2e (Python), `NodeSDK` and `--import` e2e (TS). No duplicate spans when the SDK is also called by hand. No duplicates when OpenLLMetry's `opentelemetry-instrumentation-mcp` is installed (detect it and warn).
 - Cross-language e2e (section 5, rule 9).
-- Export e2e: send to an Oodle dev instance over OTLP and read the traces and metrics back through the API.
+- Export e2e: send to an Oodle instance over OTLP and read the traces and metrics back through its API.
 - Overhead benchmark: the latency added to each tool call (target: under 0.2 ms p50 with content capture off).
 
-## 9. Groot migration
+## 9. Adoption by a host with its own instrumentation
 
-Replace, in `src/py/groot`:
+A host that already records MCP spans, an intent argument and feedback tools of its own replaces them in this order:
 
-| Today | After |
+| Today in the host | After |
 |---|---|
-| `McpRequestTraceMiddleware` (ASGI; reads the HTTP body; sees only the first message of a batch) | SDK server instrumentation on `mcp_server` and `code_mode_server` |
-| `mcp_server_operation_duration_seconds` (prometheus_client) | `mcp.server.operation.duration` through an OpenTelemetry MeterProvider with the Prometheus exporter on groot's registry. Keep the exported name and labels, or update the dashboards in the same PR |
-| `INTENT_ARGUMENT`, the intent parameter in `_make_tool_fn`, `_pop_nested_intent` | SDK intent with `exclude_tools={"register_session"}` and `recover_from_json_args=("input_json","input")` |
-| The MCP path of `ReportBugTool` and `RequestFeatureTool` | SDK feedback tools. `on_feedback` keeps groot's log line, `groot_mcp_agent_feedback_total` and its instance label. The LangChain tools for ADK call the same record function |
-| `REPORT_BUG_HINT` on errors | SDK bug hint, plus groot's `should_hint` for backend-failure text |
+| An HTTP middleware that reads the request body (it sees only the first message of a batch) | SDK server instrumentation on each MCP server object |
+| A duration histogram through a metrics client of its own | `mcp.server.operation.duration` through an OpenTelemetry MeterProvider; keep the exported name and labels, or update the dashboards in the same change |
+| An intent parameter added to each tool function by hand | SDK intent, with `exclude_tools` for tools that must not get it and `recover_from_json_args` for JSON-text arguments |
+| Feedback tools of its own | SDK feedback tools; `on_feedback` keeps the host's own log line and counter |
+| A hint text appended to error results by hand | SDK bug hint, plus `should_hint` for failures the host recognises in the result text |
 | `rpc.response.status_code` | `rpc.status_code` (the conventions renamed it); check the saved queries |
 
-Keep in groot: the `execute_tool` span for tool runs inside `call_tool` and code mode (the SDK gives a helper for this span), the role checks, `OodleContextMiddleware`, `_annotate_current_span`.
+The host keeps: the `execute_tool` span for tool runs inside a wrapper tool (the SDK gives a helper for this span), its access checks, and the middleware that sets its request context (the `attributes_provider` reads that context).
 
-Gates for the groot PR: all of `test_mcp_request_trace.py` and the intent and feedback cases of `test_mcp_fastmcp.py` pass, or move with the same assertions. `benchmarks/mcp_tokens` shows no listing growth. Staging shows the same spans with the section 4a names and continuous metric series. The updated bug sweep finds a test report in staging.
+Gates: the host's own tests for tracing, intent and feedback pass or move with the same assertions; the tool listing does not grow beyond the intent property and the two feedback tools; a pre-production run shows the same spans under the section 4a names and continuous metric series.
 
 ## 10. Phases
 
@@ -211,10 +210,10 @@ Gates for the groot PR: all of `test_mcp_request_trace.py` and the intent and fe
 3. TypeScript module, tests, matrix CI.
 4. Cross-language and export e2e; overhead benchmark.
 5. Release 0.1.0 (PyPI trusted publishing, npm provenance): the human approves.
-6. Groot migration PR; staging check.
-7. Docs page in oodle-docs-site and the READMEs.
+6. First host adoption (section 9).
+7. Docs page on docs.oodle.ai and the READMEs.
 
-Each phase ends with a PR that a separate reviewer session reviews (backend-pr-review, reviewing-tests) before the next phase starts.
+Each phase ends with a PR that gets an independent review before the next phase starts.
 
 ## 11. Comparison that informs the scope
 
