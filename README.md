@@ -64,7 +64,8 @@ docs/design  the design record
 python/      PyPI oodle-sdk
 typescript/  npm @oodle-ai/sdk
 e2e/         cross-language end-to-end test: a client in one language with
-             a server in the other, over stdio, gives one trace
+             a server in the other, over stdio and streamable HTTP, gives
+             one trace
 ```
 
 ## Overhead

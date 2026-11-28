@@ -16,9 +16,10 @@ permissions:
 
 jobs:
   cross-language:
-    # A client in one language with a server in the other, over stdio: one
-    # trace, the client span as the parent (design record, section 5, rule 9).
-    name: Cross-language (stdio)
+    # A client in one language with a server in the other, over stdio and
+    # streamable HTTP: one trace, the client span as the parent (design
+    # record, section 5, rule 9).
+    name: Cross-language (stdio and streamable HTTP)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

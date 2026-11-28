@@ -110,6 +110,11 @@ agent observability comes later as a sibling module in the same packages.
   registry, so the providers and the propagator still meet.
 - Both sides write the same span record (`spans_sink.py`, `spans_sink.mjs`);
   change both when the record changes.
+- Over HTTP the Python client passes `server_url` to `instrument_client`:
+  the transport object is built before the process instruments its first
+  session, so the SDK's URL hint cannot reach it. A host that installs the
+  SDK first (zero-code mode, or an `instrument()` earlier in the process)
+  does not need it.
 
 ## Public repository
 
