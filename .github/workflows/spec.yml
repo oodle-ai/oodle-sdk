@@ -1,0 +1,28 @@
+name: spec
+
+on:
+  pull_request:
+    paths:
+      - "spec/**"
+      - "docs/design/**"
+      - ".github/workflows/spec.yml"
+  push:
+    branches: [main]
+    paths:
+      - "spec/**"
+      - "docs/design/**"
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate fixtures and attribute list
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - name: Validate
+        run: uv run spec/tools/validate_fixtures.py
