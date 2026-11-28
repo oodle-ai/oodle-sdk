@@ -12,6 +12,7 @@ build/
 # Node
 node_modules/
 coverage/
+*.tsbuildinfo
 
 # Editors and OS
 .DS_Store

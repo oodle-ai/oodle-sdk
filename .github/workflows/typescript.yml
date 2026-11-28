@@ -1,0 +1,72 @@
+name: typescript
+
+on:
+  pull_request:
+    paths:
+      - "typescript/**"
+      - "spec/**"
+      - ".github/workflows/typescript.yml"
+  push:
+    branches: [main]
+    paths:
+      - "typescript/**"
+      - "spec/**"
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: typescript
+
+jobs:
+  lint:
+    name: Lint and type check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: typescript/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+
+  test:
+    name: Fixtures (node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # The OpenTelemetry packages the SDK depends on need Node 22.15 or
+        # later; the matrix runs the lowest supported line and the newest.
+        node: ["22", "24"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+          cache-dependency-path: typescript/package-lock.json
+      - run: npm ci
+      - run: npm test
+
+  build:
+    name: Build the package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: typescript/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      # Both module systems must load the subpath export. The ESM import
+      # resolves the package through its own name (a self-reference).
+      - run: node --input-type=module -e "import { ServerCore } from '@oodle-ai/sdk/mcp'; if (typeof ServerCore !== 'function') process.exit(1)"
+      - run: node -e "const { ServerCore } = require('./dist/mcp/index.cjs'); if (typeof ServerCore !== 'function') process.exit(1)"
+      - run: npm pack --dry-run

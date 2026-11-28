@@ -38,6 +38,20 @@ agent observability comes later as a sibling module in the same packages.
   Library-specific behaviour (how a library answers an unknown tool) is a
   matrix test, not a fixture.
 
+## TypeScript package (`typescript/`)
+
+- `npm ci`, `npm test`, `npm run lint`, `npm run typecheck`, `npm run build`.
+  Node 22.15 or later: the OpenTelemetry JS 3.x packages need it.
+- The core has no attach/detach: `receive()` and `send()` return the
+  context to run the handler in (`inbound.context`); the hooks and the
+  harness use `context.with`. The `execute_tool` helper finds the request
+  through a context key set on that context.
+- vitest stays on 3.x: the peer set of vitest 4 makes npm 10.9 (Node 22)
+  fail with `Cannot read properties of null (reading 'edgesOut')` on a
+  fresh install.
+- The log lines go through `src/core/logging.ts` (`setLogSink`); the
+  logger names are part of the fixture contract.
+
 ## Public repository
 
 This repository is public. Nothing in it names an internal service, host,

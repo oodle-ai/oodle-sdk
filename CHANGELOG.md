@@ -16,3 +16,8 @@ own version; a line names the package it affects.
 - spec: the draft upstream proposal `spec/upstream/semconv-proposal.md` for
   `gen_ai.tool.call.intent` and the `gen_ai.feedback.*` group.
 - docs: the design record `docs/design/mcp.md`.
+- typescript: the pure core of `@oodle-ai/sdk/mcp` (`ServerCore`, `ClientCore`,
+  the `toolSpan` helper), the constants module with the proposed names,
+  configuration, content redaction and limits, domain attributes, intent,
+  feedback and metrics, and the golden-fixture harness that runs every
+  fixture in `spec/fixtures`. The package needs Node 22.15 or later.
