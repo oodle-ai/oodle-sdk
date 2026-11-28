@@ -16,3 +16,8 @@ own version; a line names the package it affects.
 - spec: the draft upstream proposal `spec/upstream/semconv-proposal.md` for
   `gen_ai.tool.call.intent` and the `gen_ai.feedback.*` group.
 - docs: the design record `docs/design/mcp.md`.
+- python: the pure core of `oodle_sdk.mcp` (`ServerCore`, `ClientCore`, the
+  `execute_tool` helper span), the constants module with the proposed names,
+  configuration, content redaction and limits, domain attributes, intent,
+  feedback and metrics, and the golden-fixture harness that runs every
+  fixture in `spec/fixtures`. No library hooks yet.

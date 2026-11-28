@@ -397,8 +397,9 @@ gets the outgoing request in the same shape, without `headers`.
    rate-limited warning.
 3. **A domain key never replaces a convention attribute.** If a domain map
    has a key the SDK sets on that span (any key in sections 1 to 3 and 11),
-   the SDK value wins and the SDK logs one warning per key per process:
-   `domain attribute ignored: <key> is set by the SDK`.
+   the SDK value wins and the SDK logs one warning per key for each
+   instrumented server or client: `domain attribute ignored: <key> is set
+   by the SDK`.
 4. **Precedence among domain sources:** `attributes_provider` wins over
    `baggage_attributes`, which wins over `attributes`.
 

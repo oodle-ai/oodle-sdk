@@ -38,6 +38,21 @@ agent observability comes later as a sibling module in the same packages.
   Library-specific behaviour (how a library answers an unknown tool) is a
   matrix test, not a fixture.
 
+## Python package (`python/`)
+
+- `uv sync` then `uv run pytest`, `uv run ruff check . && uv run ruff format
+  --check .`, `uv run mypy`, `uv run pyright`. All four must be clean.
+- `tests/harness.py` is `spec/fixtures/README.md` as code. A fixture
+  failure means the core or the fixture is wrong, never the harness first.
+- The core (`oodle_sdk/mcp/core.py`) never imports an MCP library. Library
+  hooks live beside it and only build `TransportInfo` and call
+  `receive`/`send`.
+- JSON values are `Any`; read them through `oodle_sdk/_core/jsonvalue.py`
+  (`as_object`, `as_list`, `as_str`) so pyright strict stays clean. mypy's
+  redundant-cast warning is off for that reason.
+- `python/LICENSE` and `python/NOTICE` are copies of the root files, because
+  the wheel must carry them. Change the root files and copy.
+
 ## Public repository
 
 This repository is public. Nothing in it names an internal service, host,
