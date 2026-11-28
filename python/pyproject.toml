@@ -31,8 +31,10 @@ dependencies = [
   "opentelemetry-instrumentation>=0.47b0",
 ]
 
+# The lowest mcp release is the lowest 1.x that imports on the pydantic
+# releases of today; older releases fail on an import pydantic removed.
 [project.optional-dependencies]
-mcp = ["mcp>=1.10"]
+mcp = ["mcp>=1.21.1"]
 fastmcp = ["fastmcp>=2.0"]
 otlp = [
   "opentelemetry-sdk>=1.26",
@@ -77,7 +79,13 @@ select = ["E", "F", "I", "B", "UP", "N", "W", "RUF", "SIM", "PL", "ANN"]
 ignore = ["PLR0913", "PLR0917", "PLR2004", "PLR0912", "PLR0915", "ANN401"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["ANN", "PLR", "S101"]
+# The live tests import the MCP library inside functions, so the suite
+# collects without it.
+"tests/**" = ["ANN", "PLR", "S101", "PLC0415"]
+# The adapters replace library methods, so they define functions named like
+# the dunder methods they replace, and keep the installed state in module
+# globals that install() and uninstall() flip.
+"src/oodle_sdk/mcp/_hooks/**" = ["N807", "PLW0603"]
 
 [tool.mypy]
 python_version = "3.10"
@@ -87,6 +95,11 @@ warn_unreachable = true
 # Pyright needs a cast where mypy already sees Any (JSON values); the cast
 # is redundant for mypy only.
 warn_redundant_casts = false
+
+# The instrumentation base package ships no type information.
+[[tool.mypy.overrides]]
+module = ["opentelemetry.instrumentation.*"]
+ignore_missing_imports = true
 
 [tool.pyright]
 include = ["src"]

@@ -786,14 +786,24 @@ class ClientCore(_CoreBase):
         super().__init__(config, tracer_provider, meter_provider)
 
     def send(
-        self, message: Mapping[str, Any], transport: TransportInfo
+        self,
+        message: Mapping[str, Any],
+        transport: TransportInfo,
+        *,
+        notification: bool | None = None,
     ) -> OutboundMessage:
-        """Start one outgoing message. ``wire`` of the result goes on the wire."""
+        """Start one outgoing message. ``wire`` of the result goes on the wire.
+
+        A message without an ``id`` is a notification, unless ``notification``
+        says otherwise: an in-process transport has no wire ids, and its
+        requests still get a span.
+        """
         method = message.get("method")
         method = method if isinstance(method, str) else ""
         params = params_of(message)
         meta = meta_of(params)
-        notification = is_notification(message)
+        if notification is None:
+            notification = is_notification(message)
         traced = not notification or self.settings.trace_notifications
 
         tool_name = params.get("name") if method == semconv.METHOD_TOOLS_CALL else None

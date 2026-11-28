@@ -20,4 +20,9 @@ own version; a line names the package it affects.
   `execute_tool` helper span), the constants module with the proposed names,
   configuration, content redaction and limits, domain attributes, intent,
   feedback and metrics, and the golden-fixture harness that runs every
-  fixture in `spec/fixtures`. No library hooks yet.
+  fixture in `spec/fixtures`.
+- python: the library hooks: `instrument(server)`, `instrument_client(session)`
+  and `McpInstrumentor` (entry point `oodle_mcp`) for `mcp` 1.21.1 and later,
+  `mcp` 2.x, and standalone `fastmcp` 2.x and 4.x, with one SERVER span per
+  request and one CLIENT span per call; the session duration metrics; live
+  tests against each library generation.

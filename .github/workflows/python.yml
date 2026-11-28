@@ -43,3 +43,35 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: uv sync --frozen
       - run: uv run pytest -q
+  live:
+    # The library hooks against each supported library generation. The
+    # fixture suite above runs without any MCP library; this job proves
+    # that each library feeds the core.
+    name: live (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: mcp 1.x lowest
+            packages: "mcp==1.21.1"
+          - name: mcp 1.x latest
+            packages: "mcp<2"
+          - name: mcp 2.x
+            packages: "mcp>=2"
+          - name: fastmcp 2.x
+            packages: "fastmcp>=2,<3"
+          - name: fastmcp latest
+            packages: "fastmcp>=4"
+    defaults:
+      run:
+        working-directory: python
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - run: uv sync --frozen
+      - run: uv pip install ${{ matrix.packages }}
+      - run: uv pip show mcp && (uv pip show fastmcp || true)
+      - run: uv run --no-sync pytest -q tests/live
