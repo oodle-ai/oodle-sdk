@@ -16,3 +16,24 @@ own version; a line names the package it affects.
 - spec: the draft upstream proposal `spec/upstream/semconv-proposal.md` for
   `gen_ai.tool.call.intent` and the `gen_ai.feedback.*` group.
 - docs: the design record `docs/design/mcp.md`.
+- python: the pure core of `oodle_sdk.mcp` (`ServerCore`, `ClientCore`, the
+  `execute_tool` helper span), the constants module with the proposed names,
+  configuration, content redaction and limits, domain attributes, intent,
+  feedback and metrics, and the golden-fixture harness that runs every
+  fixture in `spec/fixtures`.
+- python: the library hooks: `instrument(server)`, `instrument_client(session)`
+  and `McpInstrumentor` (entry point `oodle_mcp`) for `mcp` 1.21.1 and later,
+  `mcp` 2.x, and standalone `fastmcp` 2.x and 4.x, with one SERVER span per
+  request and one CLIENT span per call; the session duration metrics; live
+  tests against each library generation, a stateful streamable HTTP session
+  driven over the library's ASGI app (rule P3), and the `oodle_mcp` entry
+  point under `opentelemetry-instrument`.
+- python: the server cardinality guard learns the tool and prompt names from
+  the server's own listings when the registered set cannot be read (zero-code
+  mode on a low-level server); the server reads `_meta` through the
+  configured propagator whatever its keys; every SDK step inside a library
+  hook is guarded, so a fault in the SDK never ends a session or loses a
+  reply; `instrument()` and `instrument_client()` honour the providers of
+  each call; the library adapter marks sessions that one task serves, so the
+  stale-parent rule (P3) no longer depends on the session id header; client
+  notifications on `mcp` 1.x get a span when `trace_notifications` is on.
