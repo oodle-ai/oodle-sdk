@@ -78,24 +78,39 @@ class ServerRegistry:
     """What the server has registered. It feeds the cardinality guard.
 
     ``tools`` and ``prompts`` can be callables, so a server that registers
-    tools after start is read at call time.
+    tools after start is read at call time. When they are ``None`` (a server
+    whose list cannot be read synchronously), the registry learns the names
+    from the server's own listings, as the client side does: before the
+    first listing every name passes the guard.
     """
 
     def __init__(
         self,
-        tools: Names | None = (),
-        prompts: Names | None = (),
+        tools: Names | None = None,
+        prompts: Names | None = None,
         instructions: str | None = None,
     ) -> None:
         self._tools = tools
         self._prompts = prompts
         self.instructions = instructions
+        self._learned_tools: set[str] | None = None
+        self._learned_prompts: set[str] | None = None
 
     def known_tools(self) -> set[str] | None:
+        if self._tools is None:
+            return self._learned_tools
         return _names(self._tools)
 
     def known_prompts(self) -> set[str] | None:
+        if self._prompts is None:
+            return self._learned_prompts
         return _names(self._prompts)
+
+    def learn_tools(self, names: Iterable[str]) -> None:
+        self._learned_tools = set(names)
+
+    def learn_prompts(self, names: Iterable[str]) -> None:
+        self._learned_prompts = set(names)
 
 
 @dataclass
@@ -129,13 +144,16 @@ class _Operation:
         span: Span,
         token: object | None,
         transport: TransportInfo,
+        started: float | None = None,
     ) -> None:
         self._core = core
         self.facts = facts
         self.span = span
         self._token = token
         self.transport = transport
-        self._start = time.perf_counter()
+        # The duration runs from the moment the SDK saw the message, before
+        # the provider ran and the span started.
+        self._start = time.perf_counter() if started is None else started
         self._done = False
         self.error_type: str | None = None
         # The five caller-error codes are not failures of a server, but a
@@ -233,8 +251,9 @@ class InboundMessage(_Operation):
         dispatch: dict[str, Any] | None,
         answer: dict[str, Any] | None,
         traced: bool,
+        started: float | None = None,
     ) -> None:
-        super().__init__(core, facts, span, token, transport)
+        super().__init__(core, facts, span, token, transport, started)
         self._server = core
         self.dispatch = dispatch
         self.answer = answer
@@ -259,7 +278,12 @@ class InboundMessage(_Operation):
 
     def _finish(self) -> None:
         if self._inbound_token is not None:
-            _current_inbound.reset(self._inbound_token)
+            try:
+                _current_inbound.reset(self._inbound_token)
+            except ValueError:
+                # The reply came in another context than the request; the
+                # token is not valid there, so clear the variable instead.
+                _current_inbound.set(None)
             self._inbound_token = None
         super()._finish()
 
@@ -276,8 +300,9 @@ class OutboundMessage(_Operation):
         transport: TransportInfo,
         wire: dict[str, Any],
         traced: bool,
+        started: float | None = None,
     ) -> None:
-        super().__init__(core, facts, span, token, transport)
+        super().__init__(core, facts, span, token, transport, started)
         self._client = core
         self.wire = wire
         self.traced = traced
@@ -447,6 +472,7 @@ class ServerCore(_CoreBase):
         self, message: Mapping[str, Any], transport: TransportInfo
     ) -> InboundMessage:
         """Start the handling of one message. See the module docstring."""
+        started = time.perf_counter()
         method = message.get("method")
         if not isinstance(method, str):
             method = ""
@@ -541,7 +567,15 @@ class ServerCore(_CoreBase):
             dispatch = dict(message)
         answer: dict[str, Any] | None = None
         inbound = InboundMessage(
-            self, facts, span, token, transport, dispatch, answer, traced=True
+            self,
+            facts,
+            span,
+            token,
+            transport,
+            dispatch,
+            answer,
+            traced=True,
+            started=started,
         )
         if tool_name is not None and self.feedback.is_feedback_tool(tool_name):
             inbound.dispatch = None
@@ -620,23 +654,24 @@ class ServerCore(_CoreBase):
         MCP trace and the HTTP trace are different traces, and the link is
         the way back.
 
-        On a stateful HTTP session the ambient context is not used at all:
-        the session runs in a task that the first request started, so the
-        ambient context there is the span of that first request, and every
-        later message would hang under it.
+        When the session runs in a task that a request started, the ambient
+        context is not used at all: it is the span of that first request,
+        and every later message would hang under it.
+
+        The configured propagator reads ``_meta``, whatever its keys: a
+        deployment with another propagation format must still join the
+        client's trace.
         """
-        stateful_http = transport.is_http and bool(transport.session.session_id)
-        ambient = Context() if stateful_http else otel_context.get_current()
+        ambient = Context() if transport.session_task else otel_context.get_current()
         http_ctx: Context | None = None
         if transport.http and transport.http.headers:
             candidate = propagate.extract(dict(transport.http.headers))
             if trace.get_current_span(candidate).get_span_context().is_valid:
                 http_ctx = candidate
         meta_ctx: Context | None = None
-        if isinstance(meta.get("traceparent"), str):
-            candidate = propagate.extract(
-                {k: v for k, v in meta.items() if isinstance(v, str)}
-            )
+        carrier = {k: v for k, v in meta.items() if isinstance(v, str)}
+        if carrier:
+            candidate = propagate.extract(carrier)
             if trace.get_current_span(candidate).get_span_context().is_valid:
                 meta_ctx = candidate
         if meta_ctx is not None:
@@ -736,6 +771,11 @@ class ServerCore(_CoreBase):
                     present.add(name)
             tools.extend(t for t in self.feedback.listing() if t["name"] not in present)
             out["result"] = {**result, "tools": tools}
+            self.registry.learn_tools(self._names_in(tools))
+        elif method == semconv.METHOD_PROMPTS_LIST:
+            prompts = as_list(result.get("prompts"))
+            if prompts is not None:
+                self.registry.learn_prompts(self._names_in(prompts))
         elif method == semconv.METHOD_INITIALIZE and self.settings.augment_instructions:
             extra = self.feedback.instructions_text(self.intent.enabled)
             if extra:
@@ -755,6 +795,16 @@ class ServerCore(_CoreBase):
                     "content": [*content, {"type": "text", "text": hint}],
                 }
         return out
+
+    @staticmethod
+    def _names_in(items: list[Any]) -> set[str]:
+        names: set[str] = set()
+        for item in items:
+            obj = as_object(item)
+            name = as_str(obj.get("name")) if obj is not None else None
+            if name is not None:
+                names.add(name)
+        return names
 
     @staticmethod
     def _has_text(content: list[Any], text: str) -> bool:
@@ -804,6 +854,7 @@ class ClientCore(_CoreBase):
         says otherwise: an in-process transport has no wire ids, and its
         requests still get a span.
         """
+        started = time.perf_counter()
         method = message.get("method")
         method = method if isinstance(method, str) else ""
         params = params_of(message)
@@ -886,7 +937,9 @@ class ClientCore(_CoreBase):
         wire = dict(message)
         if new_meta:
             wire["params"] = {**params, "_meta": new_meta}
-        return OutboundMessage(self, facts, span, token, transport, wire, traced)
+        return OutboundMessage(
+            self, facts, span, token, transport, wire, traced, started=started
+        )
 
     def learn_from_reply(
         self, op: OutboundMessage, reply: Mapping[str, Any] | None
@@ -905,7 +958,7 @@ class ClientCore(_CoreBase):
             tools = as_list(result.get("tools"))
             if tools is not None:
                 session.known_tools = self._names_of(tools)
-        elif method == "prompts/list":
+        elif method == semconv.METHOD_PROMPTS_LIST:
             prompts = as_list(result.get("prompts"))
             if prompts is not None:
                 session.known_prompts = self._names_of(prompts)

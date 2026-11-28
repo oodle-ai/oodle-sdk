@@ -52,7 +52,9 @@ def make_server(name: str, tracer_provider: TracerProvider) -> Any:
         server = FastMCP(name)
     tracer = tracer_provider.get_tracer("test.handlers")
     release: asyncio.Event = asyncio.Event()
+    entered: dict[str, asyncio.Event] = {}
     server.__dict__["_test_release"] = release
+    server.__dict__["_test_entered"] = entered
 
     @server.tool()
     def add(a: int, b: int) -> int:
@@ -75,10 +77,18 @@ def make_server(name: str, tracer_provider: TracerProvider) -> Any:
     @server.tool()
     async def wait(tag: str) -> str:
         with tracer.start_as_current_span(f"inner {tag}"):
+            entered.setdefault(tag, asyncio.Event()).set()
             await release.wait()
             return tag
 
     return server
+
+
+async def wait_until_inside(server: Any, *tags: str, timeout: float = 5.0) -> None:
+    """Return once every ``wait`` call with one of ``tags`` is in its handler."""
+    entered: dict[str, asyncio.Event] = server.__dict__["_test_entered"]
+    for tag in tags:
+        await asyncio.wait_for(entered.setdefault(tag, asyncio.Event()).wait(), timeout)
 
 
 def release(server: Any) -> None:

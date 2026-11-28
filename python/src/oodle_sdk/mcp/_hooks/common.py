@@ -26,6 +26,7 @@ logger = logging.getLogger("oodle_sdk.mcp")
 # Each patched attribute keeps the original under this name, so a second
 # instrument() finds the patch and an uninstrument() restores the original.
 ORIGINAL_ATTR = "__oodle_original__"
+INHERITED_ATTR = "__oodle_inherited__"
 
 
 @dataclass(frozen=True)
@@ -86,13 +87,21 @@ class Hooks:
     # -- servers ---------------------------------------------------------------
 
     def register_server(
-        self, key: Any, config: McpConfig | None, registry: ServerRegistry | None
+        self,
+        key: Any,
+        config: McpConfig | None,
+        registry: ServerRegistry | None,
+        *,
+        tracer_provider: TracerProvider | None = None,
+        meter_provider: MeterProvider | None = None,
     ) -> ServerCore:
+        # Each call keeps its own providers: a second server given another
+        # provider must report there, not to the first call's.
         core = ServerCore(
             config or self.config,
             registry,
-            tracer_provider=self.tracer_provider,
-            meter_provider=self.meter_provider,
+            tracer_provider=tracer_provider or self.tracer_provider,
+            meter_provider=meter_provider or self.meter_provider,
         )
         self._servers[key] = core
         return core
@@ -110,13 +119,24 @@ class Hooks:
     def is_server_registered(self, key: Any) -> bool:
         return key in self._servers
 
+    def servers(self) -> list[Any]:
+        """Every server that has a core, for the adapter's uninstall."""
+        return list(self._servers.keys())
+
     # -- clients ---------------------------------------------------------------
 
-    def register_client(self, key: Any, config: McpConfig | None) -> ClientCore:
+    def register_client(
+        self,
+        key: Any,
+        config: McpConfig | None,
+        *,
+        tracer_provider: TracerProvider | None = None,
+        meter_provider: MeterProvider | None = None,
+    ) -> ClientCore:
         core = ClientCore(
             config or self.config,
-            tracer_provider=self.tracer_provider,
-            meter_provider=self.meter_provider,
+            tracer_provider=tracer_provider or self.tracer_provider,
+            meter_provider=meter_provider or self.meter_provider,
         )
         self._clients[key] = core
         return core
@@ -180,12 +200,20 @@ class ServerSessionClock:
     ended: bool = False
     # Whether the end hook is registered on the connection.
     armed: bool = False
+    # A stateless HTTP session handles each request in its own task and
+    # has no end worth a duration.
+    stateless: bool = False
+    # The transport of the last request, for messages that carry none of
+    # their own (notifications, the session end).
+    last_transport: TransportInfo | None = None
 
     def __init__(self) -> None:
         self.state = SessionState()
         self.started = time.perf_counter()
         self.ended = False
         self.armed = False
+        self.stateless = False
+        self.last_transport = None
 
     def end(
         self, core: ServerCore, transport: TransportInfo, error: BaseException | None
@@ -204,6 +232,45 @@ class ServerSessionClock:
         core.instruments.server_session.record(
             time.perf_counter() - self.started, session_attributes(transport, error)
         )
+
+
+# -- failures inside the SDK ---------------------------------------------------------
+
+# A fault in the SDK repeats on every message. One line per minute tells the
+# operator; more would hide the rest of the log.
+FAULT_WARNING_INTERVAL_S = 60.0
+_last_fault_warning: float | None = None
+
+
+class Failed:
+    """The sentinel ``guarded`` returns when the SDK call raised."""
+
+
+FAILED = Failed()
+
+
+def guarded(fn: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
+    """Call an SDK step so that a fault in it never reaches the library.
+
+    The hooks run inside the library's message loop; an exception there ends
+    the session or loses the reply. Instead the step is skipped, the message
+    goes through untraced, and the fault is logged at most once per minute.
+    """
+    global _last_fault_warning
+    try:
+        return fn(*args, **kwargs)
+    except Exception:
+        now = time.monotonic()
+        if (
+            _last_fault_warning is None
+            or now - _last_fault_warning >= FAULT_WARNING_INTERVAL_S
+        ):
+            _last_fault_warning = now
+            logger.warning(
+                "oodle_sdk.mcp skipped one message after an internal fault",
+                exc_info=True,
+            )
+        return FAILED
 
 
 def session_attributes(
@@ -306,13 +373,20 @@ def patch(owner: Any, name: str, make: Callable[[Any], Any]) -> None:
         return
     replacement = make(current)
     setattr(replacement, ORIGINAL_ATTR, current)
+    # An attribute a class inherits must go back to inherited on unpatch, or
+    # the subclass keeps a copy that a later patch of the base cannot see.
+    setattr(replacement, INHERITED_ATTR, name not in vars(owner))
     setattr(owner, name, replacement)
 
 
 def unpatch(owner: Any, name: str) -> None:
     current = getattr(owner, name, None)
     original = getattr(current, ORIGINAL_ATTR, None)
-    if original is not None:
+    if original is None:
+        return
+    if getattr(current, INHERITED_ATTR, False):
+        delattr(owner, name)
+    else:
         setattr(owner, name, original)
 
 

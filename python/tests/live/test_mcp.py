@@ -10,12 +10,32 @@ parents kept apart under concurrency (P5), and the session metrics.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
+import logging
 from typing import Any
 
 import pytest
+from opentelemetry import propagate, trace
+from opentelemetry.context import Context
+from opentelemetry.propagators.textmap import (
+    CarrierT,
+    Getter,
+    Setter,
+    TextMapPropagator,
+    default_getter,
+    default_setter,
+)
 
-from oodle_sdk.mcp import FeedbackConfig, McpInstrumentor, instrument, instrument_client
+from oodle_sdk.mcp import (
+    FeedbackConfig,
+    McpInstrumentor,
+    instrument,
+    instrument_client,
+    instrumentor,
+)
+from oodle_sdk.mcp._hooks import common
+from oodle_sdk.mcp.core import ServerCore
 from tests.live import lib
 from tests.live.conftest import Telemetry, mcp_major
 
@@ -159,16 +179,14 @@ async def test_concurrent_calls_keep_their_own_parents(telemetry: Telemetry) -> 
                 conn.call_tool("wait", {"tag": "b"}),
             )
 
+        before = trace.get_current_span()
         task = asyncio.create_task(both())
         # Both handlers must be inside before either finishes.
-        for _ in range(200):
-            if (
-                len(telemetry.spans_named("inner a") + telemetry.spans_named("inner b"))
-                == 0
-            ):
-                await asyncio.sleep(0.005)
+        await lib.wait_until_inside(server, "a", "b")
         lib.release(server)
         await task
+        # P5: after both replies the context is what it was before the calls.
+        assert trace.get_current_span() is before
     for tag in ("a", "b"):
         inner = telemetry.spans_named(f"inner {tag}")[0]
         parents = [
@@ -188,9 +206,9 @@ async def test_session_durations_are_recorded(telemetry: Telemetry, mode: str) -
     server = _server(telemetry)
     async with lib.connect(server, mode) as conn:
         await conn.call_tool("add", {"a": 1, "b": 1})
-    # Give the server loop its turn to unwind the connection.
-    await asyncio.sleep(0)
-    server_points = telemetry.metric_points("mcp.server.session.duration")
+    # The server side of an in-process pair unwinds in its own task, so the
+    # point can land a turn after the client left.
+    server_points = await _points_when_present(telemetry, "mcp.server.session.duration")
     client_points = telemetry.metric_points("mcp.client.session.duration")
     assert len(server_points) == 1, server_points
     assert server_points[0][0]["network.transport"] == "pipe"
@@ -211,6 +229,199 @@ async def test_instrumenting_twice_gives_one_set_of_spans(telemetry: Telemetry) 
         await conn.call_tool("add", {"a": 1, "b": 2})
     spans = telemetry.spans_named("tools/call add")
     assert sorted(s.kind.name for s in spans) == ["CLIENT", "SERVER"]
+
+
+async def _points_when_present(
+    telemetry: Telemetry, name: str, tries: int = 100
+) -> list[tuple[dict[str, Any], Any]]:
+    for _ in range(tries):
+        points = telemetry.metric_points(name)
+        if points:
+            return points
+        await asyncio.sleep(0.01)
+    return telemetry.metric_points(name)
+
+
+async def _call_unknown_tool(conn: lib.Connection) -> None:
+    # A library either answers an unknown tool with an error result or
+    # raises; the guard is about the metric either way.
+    with contextlib.suppress(Exception):
+        await conn.call_tool("no_such_tool", {})
+
+
+async def test_unknown_tool_is_other_in_metrics_under_auto_instrumentation(
+    telemetry: Telemetry,
+) -> None:
+    # In zero-code mode the SDK holds the low-level server, whose tool list
+    # it cannot read; it learns the names from the server's own listing.
+    _auto(telemetry)
+    server = _server(telemetry)
+    async with lib.connect(server) as conn:
+        await conn.list_tools()
+        await conn.call_tool("add", {"a": 1, "b": 1})
+        await _call_unknown_tool(conn)
+    points = telemetry.metric_points("mcp.server.operation.duration")
+    tool_names = sorted(
+        str(attrs["gen_ai.tool.name"])
+        for attrs, _ in points
+        if attrs.get("mcp.method.name") == "tools/call"
+    )
+    assert tool_names == ["_OTHER", "add"], tool_names
+    # The span keeps the real name: a wrong name is what a person needs.
+    assert telemetry.spans_named("tools/call no_such_tool")
+
+
+class _ColonPropagator(TextMapPropagator):
+    """A propagator with its own carrier key, as a deployment may configure."""
+
+    KEY = "tp"
+
+    def extract(
+        self,
+        carrier: CarrierT,
+        context: Context | None = None,
+        getter: Getter[CarrierT] = default_getter,
+    ) -> Context:
+        values = getter.get(carrier, self.KEY)
+        if not values:
+            return context or Context()
+        trace_id, span_id = values[0].split(":")
+        span_context = trace.SpanContext(
+            int(trace_id, 16),
+            int(span_id, 16),
+            is_remote=True,
+            trace_flags=trace.TraceFlags(trace.TraceFlags.SAMPLED),
+        )
+        return trace.set_span_in_context(trace.NonRecordingSpan(span_context), context)
+
+    def inject(
+        self,
+        carrier: CarrierT,
+        context: Context | None = None,
+        setter: Setter[CarrierT] = default_setter,
+    ) -> None:
+        span_context = trace.get_current_span(context).get_span_context()
+        if span_context.is_valid:
+            setter.set(
+                carrier,
+                self.KEY,
+                f"{span_context.trace_id:032x}:{span_context.span_id:016x}",
+            )
+
+    @property
+    def fields(self) -> set[str]:
+        return {self.KEY}
+
+
+async def test_a_custom_propagator_carries_the_context(telemetry: Telemetry) -> None:
+    """P1 on both sides: the client writes the propagator's keys into ``_meta``
+    and the server reads them, whatever they are."""
+    seen_meta: list[dict[str, Any]] = []
+
+    def provider(request: Any) -> dict[str, Any]:
+        if request.method == "tools/call":
+            seen_meta.append(dict(request.meta))
+        return {}
+
+    previous = propagate.get_global_textmap()
+    propagate.set_global_textmap(_ColonPropagator())
+    try:
+        _auto(telemetry, attributes_provider=provider)
+        server = _server(telemetry)
+        async with lib.connect(server) as conn:
+            await conn.call_tool("add", {"a": 1, "b": 1})
+    finally:
+        propagate.set_global_textmap(previous)
+
+    # The provider runs on both sides: the client sees the request before
+    # the inject (no _meta yet), the server sees the propagator's key only.
+    assert [set(m) for m in seen_meta] == [set(), {"tp"}], seen_meta
+    spans = telemetry.spans_named("tools/call add")
+    client = next(s for s in spans if s.kind.name == "CLIENT")
+    server_span = next(s for s in spans if s.kind.name == "SERVER")
+    assert server_span.context.trace_id == client.context.trace_id
+    assert server_span.parent is not None
+    assert server_span.parent.span_id == client.context.span_id
+
+
+async def test_a_fault_in_the_sdk_does_not_break_the_call(
+    telemetry: Telemetry,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    def broken(*_args: Any, **_kwargs: Any) -> Any:
+        raise RuntimeError("sdk fault")
+
+    monkeypatch.setattr(ServerCore, "receive", broken)
+    monkeypatch.setattr(common, "_last_fault_warning", None)
+    server = _server(telemetry)
+    instrument(
+        server,
+        tracer_provider=telemetry.tracer_provider,
+        meter_provider=telemetry.meter_provider,
+    )
+    with caplog.at_level(logging.WARNING, logger="oodle_sdk.mcp"):
+        async with lib.connect(server) as conn:
+            result = await conn.call_tool("add", {"a": 2, "b": 3})
+    assert result["content"][0]["text"] == "5"
+    assert not [s for s in telemetry.spans() if s.kind.name == "SERVER"]
+    faults = [r for r in caplog.records if "internal fault" in r.getMessage()]
+    assert len(faults) == 1, [r.getMessage() for r in caplog.records]
+
+
+async def test_each_instrument_call_keeps_its_own_providers(
+    telemetry: Telemetry,
+) -> None:
+    from tests.live.conftest import make_telemetry
+
+    other = make_telemetry()
+    first = _server(telemetry)
+    second = lib.make_server("second", other.tracer_provider)
+    instrument(
+        first,
+        tracer_provider=telemetry.tracer_provider,
+        meter_provider=telemetry.meter_provider,
+    )
+    instrument(
+        second,
+        tracer_provider=other.tracer_provider,
+        meter_provider=other.meter_provider,
+    )
+    async with lib.connect(second) as conn:
+        await conn.call_tool("add", {"a": 1, "b": 1})
+    assert not telemetry.spans_named("tools/call add")
+    assert [s.kind.name for s in other.spans_named("tools/call add")] == ["SERVER"]
+    assert other.metric_points("mcp.server.operation.duration")
+
+
+@pytest.mark.skipif(mcp_major() != 1, reason="the typed notification API is 1.x")
+async def test_client_notifications_get_a_span_when_enabled(
+    telemetry: Telemetry,
+) -> None:
+    from mcp import types
+
+    server = _server(telemetry)
+    instrument(
+        server,
+        tracer_provider=telemetry.tracer_provider,
+        meter_provider=telemetry.meter_provider,
+    )
+    async with lib.connect(server) as conn:
+        instrument_client(
+            conn.session,
+            tracer_provider=telemetry.tracer_provider,
+            meter_provider=telemetry.meter_provider,
+            trace_notifications=True,
+        )
+        await conn.session.send_notification(
+            types.ClientNotification(
+                types.RootsListChangedNotification(
+                    method="notifications/roots/list_changed"
+                )
+            )
+        )
+    spans = telemetry.spans_named("notifications/roots/list_changed")
+    assert [s.kind.name for s in spans] == ["CLIENT"], [s.kind.name for s in spans]
 
 
 async def test_uninstrument_restores_the_library(telemetry: Telemetry) -> None:
@@ -238,3 +449,8 @@ async def test_library_span_middleware_is_replaced(telemetry: Telemetry) -> None
     )
     assert not any(isinstance(mw, OpenTelemetryMiddleware) for mw in low.middleware)
     assert isinstance(low.middleware[0], OodleServerMiddleware)
+    # uninstrument puts the library's own middleware back where it was.
+    instrumentor.uninstrument()
+    kinds: list[type] = [type(mw) for mw in low.middleware]
+    assert OpenTelemetryMiddleware in kinds
+    assert OodleServerMiddleware not in kinds

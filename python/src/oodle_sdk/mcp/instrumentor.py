@@ -135,7 +135,13 @@ def instrument(
     existing = hooks.server_core(target) if hooks.is_server_registered(target) else None
     if existing is not None:
         return existing
-    core = hooks.register_server(target, config, adapter.registry_for(server))
+    core = hooks.register_server(
+        target,
+        config,
+        adapter.registry_for(server),
+        tracer_provider=tracer_provider,
+        meter_provider=meter_provider,
+    )
     if hasattr(adapter, "install_middleware"):
         adapter.install_middleware(target)
     if hasattr(adapter, "quiet_fastmcp"):
@@ -167,7 +173,9 @@ def instrument_client(
     )
     # mcp 2.x sends through a dispatcher object; 1.x through the session.
     key = getattr(session, "_dispatcher", None) or session
-    core = hooks.register_client(key, config)
+    core = hooks.register_client(
+        key, config, tracer_provider=tracer_provider, meter_provider=meter_provider
+    )
     if server_url is not None:
         hooks.set_client_transport(
             key, transport_from_hint(TransportHint("streamable_http", server_url))

@@ -52,17 +52,28 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # The hooks touch library internals that the fixture suite does not
+        # reach: the lowest library runs on the lowest Python, the newest on
+        # the newest.
         include:
-          - name: mcp 1.x lowest
+          - name: mcp 1.x lowest, py3.10
             packages: "mcp==1.21.1"
+            python: "3.10"
           - name: mcp 1.x latest
             packages: "mcp<2"
+            python: "3.12"
           - name: mcp 2.x
             packages: "mcp>=2"
+            python: "3.12"
+          - name: mcp 2.x, py3.13
+            packages: "mcp>=2"
+            python: "3.13"
           - name: fastmcp 2.x
             packages: "fastmcp>=2,<3"
-          - name: fastmcp latest
+            python: "3.12"
+          - name: fastmcp latest, py3.13
             packages: "fastmcp>=4"
+            python: "3.13"
     defaults:
       run:
         working-directory: python
@@ -70,7 +81,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python }}
       - run: uv sync --frozen
       # Quoted: a specifier such as mcp<2 holds a shell redirect character.
       - run: uv pip install "${{ matrix.packages }}"

@@ -28,3 +28,12 @@ own version; a line names the package it affects.
   tests against each library generation, a stateful streamable HTTP session
   driven over the library's ASGI app (rule P3), and the `oodle_mcp` entry
   point under `opentelemetry-instrument`.
+- python: the server cardinality guard learns the tool and prompt names from
+  the server's own listings when the registered set cannot be read (zero-code
+  mode on a low-level server); the server reads `_meta` through the
+  configured propagator whatever its keys; every SDK step inside a library
+  hook is guarded, so a fault in the SDK never ends a session or loses a
+  reply; `instrument()` and `instrument_client()` honour the providers of
+  each call; the library adapter marks sessions that one task serves, so the
+  stale-parent rule (P3) no longer depends on the session id header; client
+  notifications on `mcp` 1.x get a span when `trace_notifications` is on.

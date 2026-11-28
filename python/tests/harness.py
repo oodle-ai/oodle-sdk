@@ -242,7 +242,14 @@ def _transport(
     http = None
     if raw.get("http") is not None:
         http = HttpInfo(**_item_http(fixture, item))
-    return TransportInfo(kind=raw["kind"], http=http, session=session)
+    # A fixture marks a stateful session with a session id; a live adapter
+    # knows the session task from the library (spec/fixtures/README.md).
+    return TransportInfo(
+        kind=raw["kind"],
+        http=http,
+        session=session,
+        session_task=http is not None and session.session_id is not None,
+    )
 
 
 def _ambient(fixture: Mapping[str, Any]) -> Context:
@@ -283,9 +290,23 @@ def run_fixture(fixture: Mapping[str, Any]) -> Run:
     tracer_provider.add_span_processor(SimpleSpanProcessor(exporter))
     reader = InMemoryMetricReader()
     meter_provider = MeterProvider(metric_readers=[reader])
+    previous_propagator = propagate.get_global_textmap()
     propagate.set_global_textmap(
         CompositePropagator([TraceContextTextMapPropagator(), W3CBaggagePropagator()])
     )
+    try:
+        return _run(fixture, exporter, tracer_provider, reader, meter_provider)
+    finally:
+        propagate.set_global_textmap(previous_propagator)
+
+
+def _run(
+    fixture: Mapping[str, Any],
+    exporter: InMemorySpanExporter,
+    tracer_provider: TracerProvider,
+    reader: InMemoryMetricReader,
+    meter_provider: MeterProvider,
+) -> Run:
 
     capture = _LogCapture()
     sdk_logger = logging.getLogger("oodle_sdk.mcp")

@@ -153,6 +153,7 @@ NOT_SERVER_ERROR_CODES: Final = frozenset({-32700, -32600, -32601, -32602, -3200
 METHOD_INITIALIZE: Final = "initialize"
 METHOD_TOOLS_LIST: Final = "tools/list"
 METHOD_TOOLS_CALL: Final = "tools/call"
+METHOD_PROMPTS_LIST: Final = "prompts/list"
 METHOD_PROMPTS_GET: Final = "prompts/get"
 METHOD_RESOURCES_READ: Final = "resources/read"
 KNOWN_METHODS: Final = frozenset(

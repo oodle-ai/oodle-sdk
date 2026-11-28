@@ -33,7 +33,7 @@ from opentelemetry import trace
 
 from oodle_sdk._core.jsonvalue import as_object
 from oodle_sdk.mcp._hooks import common
-from oodle_sdk.mcp._hooks.common import Hooks
+from oodle_sdk.mcp._hooks.common import FAILED, Hooks, guarded
 from oodle_sdk.mcp.core import ServerCore, ServerRegistry
 from oodle_sdk.mcp.message import TransportInfo
 
@@ -41,6 +41,7 @@ logger = logging.getLogger("oodle_sdk.mcp")
 
 _hooks: Hooks | None = None
 _patched: list[tuple[Any, str]] = []
+REMOVED_MIDDLEWARE_ATTR = "_oodle_removed_middleware"
 
 INVALID_PARAMS = -32602
 
@@ -113,10 +114,18 @@ class OodleServerMiddleware:
         request = ctx.request
         http = common.http_info_from_request(request) if request is not None else None
         kind = "streamable_http" if http is not None else "stdio"
-        transport = TransportInfo(kind=kind, http=http, session=state)
+        if connection is not None and state.session_id is None:
+            state.session_id = getattr(connection, "session_id", None)
+        # A stateful HTTP connection is one long-lived task; its ambient
+        # context belongs to whoever started the connection, not to the
+        # request. A stateless request has no session id and its own task.
+        transport = TransportInfo(
+            kind=kind,
+            http=http,
+            session=state,
+            session_task=http is not None and bool(state.session_id),
+        )
         if connection is not None:
-            if state.session_id is None:
-                state.session_id = getattr(connection, "session_id", None)
             if state.protocol_version is None and ctx.method != "initialize":
                 version = getattr(connection, "protocol_version", None)
                 if isinstance(version, str):
@@ -150,7 +159,11 @@ class OodleServerMiddleware:
             message["id"] = ctx.request_id
         if ctx.params is not None:
             message["params"] = dict(ctx.params)
-        inbound = core.receive(message, self._transport(ctx, core, _hooks))
+        # Every SDK step is guarded: a fault here must not end the session
+        # or lose the reply, so the message goes through untraced instead.
+        inbound = guarded(self._receive, core, message, ctx, _hooks)
+        if inbound is FAILED:
+            return await call_next(ctx)
         if inbound.dispatch is None:
             # The core answered a feedback tool itself; no handler runs, so
             # the answer skips the library's serializer and must take the
@@ -162,32 +175,41 @@ class OodleServerMiddleware:
             result = await call_next(ctx)
         except self._mcp_error as exc:
             error = getattr(exc, "error", None)
-            inbound.complete(
+            guarded(
+                inbound.complete,
                 common.error_reply(
                     ctx.request_id,
                     getattr(error, "code", 0),
                     getattr(error, "message", str(exc)),
                     getattr(error, "data", None),
-                )
+                ),
             )
             raise
         except self._validation_error:
-            inbound.complete(
+            guarded(
+                inbound.complete,
                 common.error_reply(
                     ctx.request_id, INVALID_PARAMS, "Invalid request parameters"
-                )
+                ),
             )
             raise
         except BaseException as exc:
-            inbound.fail(exc)
+            guarded(inbound.fail, exc)
             raise
         if ctx.request_id is None:
-            inbound.complete(None)
+            guarded(inbound.complete, None)
             return result
-        reply = inbound.complete(
-            common.result_reply(ctx.request_id, common.dump(result))
+        reply = guarded(
+            inbound.complete, common.result_reply(ctx.request_id, common.dump(result))
         )
-        return common.result_of(reply) if reply is not None else result
+        if reply is FAILED or reply is None:
+            return result
+        return common.result_of(reply)
+
+    def _receive(
+        self, core: ServerCore, message: dict[str, Any], ctx: Any, hooks: Hooks
+    ) -> Any:
+        return core.receive(message, self._transport(ctx, core, hooks))
 
 
 def _modern_versions() -> frozenset[str]:
@@ -213,8 +235,23 @@ def install_middleware(server: Any) -> None:
         return
     otel_cls = _library_otel_middleware()
     if otel_cls is not None:
+        # The library's own span middleware is kept, so uninstall can put
+        # it back where it was.
+        removed = [(i, mw) for i, mw in enumerate(chain) if isinstance(mw, otel_cls)]
+        server.__dict__[REMOVED_MIDDLEWARE_ATTR] = removed
         chain[:] = [mw for mw in chain if not isinstance(mw, otel_cls)]
     chain.insert(0, OodleServerMiddleware(server))
+
+
+def uninstall_middleware(server: Any) -> None:
+    """Undo ``install_middleware``: the chain the server was built with."""
+    chain = cast("list[Any] | None", getattr(server, "middleware", None))
+    if not isinstance(chain, list):
+        return
+    chain[:] = [mw for mw in chain if not isinstance(mw, OodleServerMiddleware)]
+    removed = server.__dict__.pop(REMOVED_MIDDLEWARE_ATTR, [])
+    for index, mw in removed:
+        chain.insert(min(index, len(chain)), mw)
 
 
 def _library_otel_middleware() -> type[Any] | None:
@@ -274,26 +311,31 @@ def _make_send_raw_request(original: Any) -> Any:
             message["params"] = dict(params)
         # An in-process dispatcher has no wire ids, so the message carries
         # none; the core must still treat it as a request.
-        outbound = core.send(message, _hooks.client_transport(self), notification=False)
+        outbound = guarded(
+            core.send, message, _hooks.client_transport(self), notification=False
+        )
+        if outbound is FAILED:
+            return await original(self, method, params, opts, **kwargs)
         try:
             result = await original(
                 self, method, outbound.wire.get("params"), opts, **kwargs
             )
         except mcp_error as exc:
             error = getattr(exc, "error", None)
-            outbound.complete(
+            guarded(
+                outbound.complete,
                 common.error_reply(
                     request_id,
                     getattr(error, "code", 0),
                     getattr(error, "message", str(exc)),
                     getattr(error, "data", None),
-                )
+                ),
             )
             raise
         except BaseException as exc:
-            outbound.fail(exc)
+            guarded(outbound.fail, exc)
             raise
-        outbound.complete(common.result_reply(request_id, common.dump(result)))
+        guarded(outbound.complete, common.result_reply(request_id, common.dump(result)))
         return result
 
     return send_raw_request
@@ -380,6 +422,9 @@ def install(hooks: Hooks) -> None:
 
 def uninstall() -> None:
     global _hooks
+    if _hooks is not None:
+        for server in _hooks.servers():
+            uninstall_middleware(server)
     for owner, name in reversed(_patched):
         common.unpatch(owner, name)
     _patched.clear()

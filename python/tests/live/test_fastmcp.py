@@ -49,8 +49,9 @@ async def test_one_server_span_per_call(telemetry: Telemetry) -> None:
     server = _server(telemetry)
     async with Client(server) as client:
         result = await client.call_tool("add", {"a": 2, "b": 3, "intent": "sum"})
+    # fastmcp releases differ in how they serialize a plain int result.
     text = result.content[0].text
-    assert json.loads(text) == 5 if text.startswith("{") else text == "5"
+    assert json.loads(text) == 5
 
     server_spans = [
         s for s in telemetry.spans_named("tools/call add") if s.kind.name == "SERVER"

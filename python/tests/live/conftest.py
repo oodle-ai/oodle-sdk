@@ -70,13 +70,18 @@ class Telemetry:
         return out
 
 
-@pytest.fixture
-def telemetry() -> Any:
+def make_telemetry() -> Telemetry:
+    """One in-memory tracer and meter provider pair."""
     exporter = InMemorySpanExporter()
     tracer_provider = TracerProvider()
     tracer_provider.add_span_processor(SimpleSpanProcessor(exporter))
     reader = InMemoryMetricReader()
     meter_provider = MeterProvider(metric_readers=[reader])
-    yield Telemetry(tracer_provider, meter_provider, exporter, reader)
+    return Telemetry(tracer_provider, meter_provider, exporter, reader)
+
+
+@pytest.fixture
+def telemetry() -> Any:
+    yield make_telemetry()
     # Every test leaves the library as it found it.
     instrumentor.uninstrument()

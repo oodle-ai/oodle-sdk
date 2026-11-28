@@ -375,7 +375,7 @@ Same names in both languages (`camelCase` in TypeScript).
 | Option | Default | Meaning |
 | --- | --- | --- |
 | `attributes` | `{}` | A static map, added to every span the SDK opens. For values that do not change in a process (deployment, region). |
-| `attributes_provider(request)` | none | A function called **once for each MCP message, before the span starts**, so that samplers see the values. It runs in the context of that message, so context variables that the server's own middleware set are visible. |
+| `attributes_provider(request)` | none | A function called **once for each MCP message, before the span starts**, so that samplers see the values. It must read the request it is given (`headers`, `meta`, `params`), not request-scoped context variables: on a stateful session the server runs every message in the task the first request started, so a context variable that per-request middleware set holds the first request's value. |
 | `baggage_attributes` | `[]` | Baggage keys. The SDK copies each one from the extracted context (`_meta`, then HTTP headers) onto the span. A client or a gateway sends `tenant=...` once, and every server span in the trace gets it. |
 | `metric_attributes` | `[]` | An allowlist of domain keys that also go on the duration and feedback metrics. Empty by default, because each value is a new series. A key here must have a small set of values (a tenant id, never a user email). |
 
@@ -424,8 +424,8 @@ is what a person needs to see.
 | Attribute | Known set | Replacement |
 | --- | --- | --- |
 | `mcp.method.name` | The well-known values of `mcp.method.name` in the conventions. | `_OTHER` |
-| `gen_ai.tool.name`, `gen_ai.feedback.tool.name` | Server: the tools the server has registered at the time of the call, plus the feedback tools. Client: the names from the last `tools/list` result on the session; before any listing, every name passes. | `_OTHER` |
-| `gen_ai.prompt.name` | Server: the registered prompts. Client: the last `prompts/list` result; before any listing, every name passes. | `_OTHER` |
+| `gen_ai.tool.name`, `gen_ai.feedback.tool.name` | Server: the tools the server has registered at the time of the call, plus the feedback tools. When the SDK cannot read the registered tools (zero-code mode on a low-level server, a server whose listing is only asynchronous), it learns them from the server's own `tools/list` replies; before the first listing, every name passes. Client: the names from the last `tools/list` result on the session; before any listing, every name passes. | `_OTHER` |
+| `gen_ai.prompt.name` | Server: the registered prompts, or the names learned from the server's `prompts/list` replies. Client: the last `prompts/list` result; before any listing, every name passes. | `_OTHER` |
 
 `_OTHER` is the fallback value the conventions define for `error.type`; the
 SDK uses the same token for the other guarded attributes so that one query

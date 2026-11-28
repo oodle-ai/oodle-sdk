@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from contextvars import ContextVar
 from typing import Any
 
 import pytest
@@ -100,15 +101,20 @@ class RawClient:
 
 
 @asynccontextmanager
-async def _session(telemetry: Telemetry) -> AsyncIterator[tuple[RawClient, Any]]:
+async def _session(
+    telemetry: Telemetry, wrap_app: Any = None, **config: Any
+) -> AsyncIterator[tuple[RawClient, Any]]:
     httpx = _httpx()
     server = lib.make_server("http-live", telemetry.tracer_provider)
     instrument(
         server,
         tracer_provider=telemetry.tracer_provider,
         meter_provider=telemetry.meter_provider,
+        **config,
     )
     app = _asgi_app(server)
+    if wrap_app is not None:
+        app = wrap_app(app)
     tracer = telemetry.tracer_provider.get_tracer("test.startup")
     # The session manager starts inside this span, so a server that took the
     # ambient context would parent every request under "startup".
@@ -192,6 +198,52 @@ async def test_http_facts_reach_the_span(telemetry: Telemetry) -> None:
     tool_points = [p for p in points if p[0].get("gen_ai.tool.name") == "add"]
     assert len(tool_points) == 1
     assert tool_points[0][0]["network.protocol.name"] == "http"
+
+
+# What a host's per-request ASGI middleware would set.
+_tenant_var: ContextVar[str | None] = ContextVar("test_tenant", default=None)
+
+
+def _tenant_middleware(app: Any) -> Any:
+    async def wrapped(scope: Any, receive: Any, send: Any) -> None:
+        headers = {k.decode().lower(): v.decode() for k, v in scope.get("headers", [])}
+        token = _tenant_var.set(headers.get("x-tenant"))
+        try:
+            await app(scope, receive, send)
+        finally:
+            _tenant_var.reset(token)
+
+    return wrapped
+
+
+async def test_provider_reads_each_request_from_its_headers(
+    telemetry: Telemetry,
+) -> None:
+    """On a stateful session the provider runs in the session task, so a
+    context variable that per-request middleware set is not reliable there;
+    the request's own headers are. The test documents the supported path."""
+    seen_vars: list[str | None] = []
+
+    def provider(request: Any) -> dict[str, Any]:
+        if request.method != "tools/call":
+            return {}
+        seen_vars.append(_tenant_var.get())
+        tenant = request.headers.get("x-tenant") if request.headers else None
+        return {"example.tenant": tenant or "none"}
+
+    async with _session(
+        telemetry, wrap_app=_tenant_middleware, attributes_provider=provider
+    ) as (client, _server):
+        for tenant in ("acme", "globex"):
+            await client.post(
+                "tools/call",
+                {"name": "add", "arguments": {"a": 1, "b": 1}},
+                **{"x-tenant": tenant},
+            )
+    spans = telemetry.spans_named("tools/call add")
+    tenants = sorted(str(dict(s.attributes or {})["example.tenant"]) for s in spans)
+    assert tenants == ["acme", "globex"], tenants
+    assert len(seen_vars) == 2
 
 
 async def test_session_duration_is_recorded_when_the_session_ends(

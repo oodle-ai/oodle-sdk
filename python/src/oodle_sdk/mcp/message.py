@@ -86,6 +86,12 @@ class TransportInfo:
     kind: str  # "stdio" or "streamable_http"
     http: HttpInfo | None = None
     session: SessionState = field(default_factory=SessionState)
+    # True when the server handles every message of the session in one task
+    # that the first request started (a stateful streamable HTTP session, an
+    # SSE session). The ambient context of that task belongs to the first
+    # request, so the core must not read it. The adapter knows this when it
+    # builds the session; the core cannot see it from a message alone.
+    session_task: bool = False
 
     @property
     def is_http(self) -> bool:

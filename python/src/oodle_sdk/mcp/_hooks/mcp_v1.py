@@ -3,10 +3,15 @@
 
 Hook points:
 
-* ``Server._handle_request`` and ``Server._handle_notification`` see each
-  typed request after the session validated it. The adapter dumps the model
-  back to its JSON-RPC dict, gives it to the core, and wraps
-  ``responder.respond`` so the reply the client sees is the core's rewrite.
+* ``Server._handle_request`` sees each typed request after the session
+  validated it. The adapter dumps the model back to its JSON-RPC dict, gives
+  it to the core, and wraps ``responder.respond`` so the reply the client
+  sees is the core's rewrite. ``Server._handle_message`` sees notifications
+  together with their session, so a notification span gets the transport
+  facts of the session's last request.
+* Every SDK step runs through ``common.guarded``: the hooks sit in the
+  library's message loop, where an exception ends the session or loses the
+  reply. A fault skips the span and the message goes through unchanged.
 * ``ServerSession._received_request`` answers ``initialize`` itself, before
   the server sees it, so the initialize span is hooked there.
 * ``Server.run`` builds the ``ServerSession``; the adapter links the two
@@ -31,7 +36,7 @@ from importlib import import_module
 from typing import Any, cast
 
 from oodle_sdk.mcp._hooks import common
-from oodle_sdk.mcp._hooks.common import Hooks, ServerSessionClock
+from oodle_sdk.mcp._hooks.common import FAILED, Hooks, ServerSessionClock, guarded
 from oodle_sdk.mcp.core import InboundMessage, ServerCore, ServerRegistry
 from oodle_sdk.mcp.message import TransportInfo
 
@@ -98,10 +103,20 @@ def _transport(message_metadata: Any, clock: ServerSessionClock) -> TransportInf
     request = getattr(message_metadata, "request_context", None)
     http = common.http_info_from_request(request) if request is not None else None
     if http is None:
-        return TransportInfo(kind="stdio", session=clock.state)
-    if clock.state.session_id is None:
-        clock.state.session_id = http.header("mcp-session-id")
-    return TransportInfo(kind="streamable_http", http=http, session=clock.state)
+        transport = TransportInfo(kind="stdio", session=clock.state)
+    else:
+        if clock.state.session_id is None:
+            clock.state.session_id = http.header("mcp-session-id")
+        # Every HTTP session that is not stateless (streamable HTTP with a
+        # session id, legacy SSE) runs in the task its first request started.
+        transport = TransportInfo(
+            kind="streamable_http",
+            http=http,
+            session=clock.state,
+            session_task=not clock.stateless,
+        )
+    clock.last_transport = transport
+    return transport
 
 
 def _raw_request(request_id: Any, model: Any) -> dict[str, Any]:
@@ -163,10 +178,20 @@ class _Responder:
 
     async def __call__(self, response: Any) -> None:
         self.done = True
+        body = response
+        try:
+            rebuilt = guarded(self._rebuilt, response)
+            if rebuilt is not FAILED:
+                body = rebuilt
+        finally:
+            # The client must get its reply whatever the SDK did.
+            await self._respond(body)
+
+    def _rebuilt(self, response: Any) -> Any:
         reply = self._inbound.complete(
             _reply_of(self._request_id, response, self._types)
         )
-        await self._respond(_rebuild(response, reply, self._types))
+        return _rebuild(response, reply, self._types)
 
     def finish(self, error: BaseException | None) -> None:
         """End the span when the handler left without a reply."""
@@ -174,9 +199,9 @@ class _Responder:
             return
         self.done = True
         if error is not None:
-            self._inbound.fail(error)
+            guarded(self._inbound.fail, error)
         else:
-            self._inbound.complete(None)
+            guarded(self._inbound.complete, None)
 
 
 def _make_transport_connect(original: Any) -> Any:
@@ -216,12 +241,13 @@ def _make_session_init(original: Any) -> Any:
             return
         if _hooks.server_core(server, lambda: registry_for(server)) is None:
             return
-        _hooks.session_clock(self).state.session_id = _serving_session_id.get()
+        clock = _hooks.session_clock(self)
+        clock.state.session_id = _serving_session_id.get()
         stateless = kwargs.get("stateless", args[3] if len(args) > 3 else False)
-        # A stateless session has no end worth a duration metric; the end
-        # hook reads this flag.
+        # A stateless session has no end worth a duration metric, and its
+        # messages do not share one task.
+        clock.stateless = bool(stateless)
         self.__dict__["_oodle_server"] = server
-        self.__dict__["_oodle_stateless"] = bool(stateless)
 
     return __init__
 
@@ -234,13 +260,13 @@ def _make_session_aexit(original: Any) -> Any:
             server = self.__dict__.get("_oodle_server")
             if _hooks is not None and server is not None:
                 core = _hooks.server_core(server)
-                if core is not None and not self.__dict__.get("_oodle_stateless"):
-                    clock = _hooks.session_clock(self)
-                    transport = TransportInfo(
+                clock = _hooks.session_clock(self)
+                if core is not None and not clock.stateless:
+                    transport = clock.last_transport or TransportInfo(
                         kind="streamable_http" if clock.state.session_id else "stdio",
                         session=clock.state,
                     )
-                    clock.end(core, transport, exc)
+                    guarded(clock.end, core, transport, exc)
 
     return __aexit__
 
@@ -263,8 +289,10 @@ def _make_received_request(original: Any, types: Any) -> Any:
         ):
             return await original(self, responder)
         clock = _hooks.session_clock(self)
-        transport = _transport(responder.message_metadata, clock)
-        inbound = core.receive(_raw_request(responder.request_id, root), transport)
+        raw = _raw_request(responder.request_id, root)
+        inbound = guarded(_receive, core, raw, responder.message_metadata, clock)
+        if inbound is FAILED:
+            return await original(self, responder)
         wrapped = _Responder(responder, inbound, types, responder.request_id)
         try:
             result = await original(self, responder)
@@ -292,9 +320,12 @@ def _make_handle_request(original: Any, types: Any) -> Any:
                 self, message, req, session, lifespan_context, raise_exceptions
             )
         clock = _hooks.session_clock(session)
-        transport = _transport(message.message_metadata, clock)
         raw = _raw_request(message.request_id, req)
-        inbound = core.receive(raw, transport)
+        inbound = guarded(_receive, core, raw, message.message_metadata, clock)
+        if inbound is FAILED:
+            return await original(
+                self, message, req, session, lifespan_context, raise_exceptions
+            )
         wrapped = _Responder(message, inbound, types, message.request_id)
         if inbound.dispatch is None:
             # The core answered a feedback tool; no handler runs.
@@ -307,7 +338,9 @@ def _make_handle_request(original: Any, types: Any) -> Any:
             )
             return None
         if inbound.dispatch.get("params") != raw.get("params"):
-            req = _retyped(req, inbound.dispatch)
+            retyped = guarded(_retyped, req, inbound.dispatch)
+            if retyped is not FAILED:
+                req = retyped
         try:
             result = await original(
                 self, message, req, session, lifespan_context, raise_exceptions
@@ -321,23 +354,43 @@ def _make_handle_request(original: Any, types: Any) -> Any:
     return _handle_request
 
 
-def _make_handle_notification(original: Any) -> Any:
-    async def _handle_notification(self: Any, notify: Any) -> Any:
+def _receive(
+    core: ServerCore, raw: dict[str, Any], metadata: Any, clock: ServerSessionClock
+) -> InboundMessage:
+    """Every SDK step before the handler runs, in one guarded call."""
+    return core.receive(raw, _transport(metadata, clock))
+
+
+def _make_handle_message(original: Any, types: Any) -> Any:
+    async def _handle_message(
+        self: Any, message: Any, session: Any, *args: Any, **kwargs: Any
+    ) -> Any:
         core = _hooks.server_core(self, lambda: registry_for(self)) if _hooks else None
-        if core is None or not core.settings.trace_notifications:
-            return await original(self, notify)
-        # The notification carries no session: the span gets the transport
-        # facts of a pipe, which is right for stdio and a safe default.
-        inbound = core.receive(_raw_request(None, notify), TransportInfo(kind="stdio"))
+        if (
+            core is None
+            or _hooks is None
+            or not core.settings.trace_notifications
+            or not isinstance(message, types.ClientNotification)
+        ):
+            return await original(self, message, session, *args, **kwargs)
+        # A notification carries no request context of its own; the transport
+        # of the session's last request is the transport it came on.
+        clock = _hooks.session_clock(session)
+        transport = clock.last_transport or TransportInfo(
+            kind="stdio", session=clock.state
+        )
+        inbound = guarded(core.receive, _raw_request(None, message.root), transport)
+        if inbound is FAILED:
+            return await original(self, message, session, *args, **kwargs)
         try:
-            result = await original(self, notify)
+            result = await original(self, message, session, *args, **kwargs)
         except BaseException as exc:
-            inbound.fail(exc)
+            guarded(inbound.fail, exc)
             raise
-        inbound.complete(None)
+        guarded(inbound.complete, None)
         return result
 
-    return _handle_notification
+    return _handle_message
 
 
 # -- client side ----------------------------------------------------------------------
@@ -372,29 +425,56 @@ def _make_send_request(original: Any, mcp_error: type[Exception]) -> Any:
             return await original(self, request, result_type, *args, **kwargs)
         request_id = getattr(self, "_request_id", None)
         raw = _raw_request(request_id, request)
-        outbound = core.send(raw, _hooks.client_transport(self))
+        outbound = guarded(core.send, raw, _hooks.client_transport(self))
+        if outbound is FAILED:
+            return await original(self, request, result_type, *args, **kwargs)
         if outbound.wire.get("params") != raw.get("params"):
-            request = _retyped(request, outbound.wire)
+            retyped = guarded(_retyped, request, outbound.wire)
+            if retyped is not FAILED:
+                request = retyped
         try:
             result = await original(self, request, result_type, *args, **kwargs)
         except mcp_error as exc:
             error = getattr(exc, "error", None)
             if error is not None:
-                outbound.complete(
+                guarded(
+                    outbound.complete,
                     common.error_reply(
                         request_id, error.code, error.message, error.data
-                    )
+                    ),
                 )
             else:
-                outbound.fail(exc)
+                guarded(outbound.fail, exc)
             raise
         except BaseException as exc:
-            outbound.fail(exc)
+            guarded(outbound.fail, exc)
             raise
-        outbound.complete(common.result_reply(request_id, common.dump(result)))
+        guarded(outbound.complete, common.result_reply(request_id, common.dump(result)))
         return result
 
     return send_request
+
+
+def _make_send_notification(original: Any) -> Any:
+    async def send_notification(
+        self: Any, notification: Any, *a: Any, **kw: Any
+    ) -> Any:
+        core = _hooks.client_core(self) if _hooks is not None else None
+        if core is None or _hooks is None or not core.settings.trace_notifications:
+            return await original(self, notification, *a, **kw)
+        raw = _raw_request(None, notification)
+        outbound = guarded(core.send, raw, _hooks.client_transport(self))
+        if outbound is FAILED:
+            return await original(self, notification, *a, **kw)
+        try:
+            result = await original(self, notification, *a, **kw)
+        except BaseException as exc:
+            guarded(outbound.fail, exc)
+            raise
+        guarded(outbound.complete, None)
+        return result
+
+    return send_notification
 
 
 # -- install / uninstall ------------------------------------------------------------
@@ -422,6 +502,9 @@ def install(hooks: Hooks) -> None:
     def send_request(original: Any) -> Any:
         return _make_send_request(original, mcp_error)
 
+    def handle_message(original: Any) -> Any:
+        return _make_handle_message(original, types)
+
     def hinting(original: Any) -> Any:
         return common.hinting_factory("streamable_http", original)
 
@@ -431,14 +514,15 @@ def install(hooks: Hooks) -> None:
             "mcp.server.streamable_http"
         ).StreamableHTTPServerTransport
         do(transport_cls, "connect", _make_transport_connect)
+    do(server_cls, "_handle_message", handle_message)
     do(server_cls, "_handle_request", handle_request)
-    do(server_cls, "_handle_notification", _make_handle_notification)
     do(session_cls, "__init__", _make_session_init)
     do(session_cls, "__aexit__", _make_session_aexit)
     do(session_cls, "_received_request", received_request)
     do(client_cls, "__init__", _make_client_init)
     do(client_cls, "__aexit__", _make_client_aexit)
     do(client_cls, "send_request", send_request)
+    do(client_cls, "send_notification", _make_send_notification)
     try:
         http_mod = import_module("mcp.client.streamable_http")
     except ImportError:  # pragma: no cover

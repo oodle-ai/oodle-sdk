@@ -39,8 +39,11 @@ def is_attribute_value(value: Any) -> bool:
     if isinstance(value, _SCALARS):
         return True
     items = as_sequence(value)
-    if not items:
+    if items is None:
         return False
+    if not items:
+        # An empty list is a valid attribute value.
+        return True
     # A homogeneous list only: bool comes before int, because a bool is an int.
     for scalar in _SCALARS:
         if type(items[0]) is scalar:
