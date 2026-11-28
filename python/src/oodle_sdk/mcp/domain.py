@@ -54,7 +54,9 @@ class DomainAttributes:
     def __init__(self, settings: Settings) -> None:
         self._settings = settings
         self._ignored_keys_warned: set[str] = set()
-        self._last_provider_warning = 0.0
+        # None means "never warned". A zero start would hide the first warning
+        # on a host whose monotonic clock is still inside the interval.
+        self._last_provider_warning: float | None = None
         self._static = self._clean(settings.attributes, "attributes")
 
     def for_message(self, request: ProviderRequest, context: Context) -> dict[str, Any]:
@@ -114,7 +116,8 @@ class DomainAttributes:
 
     def _warn_provider(self, text: str) -> None:
         now = time.monotonic()
-        if now - self._last_provider_warning < PROVIDER_WARNING_INTERVAL_S:
+        last = self._last_provider_warning
+        if last is not None and now - last < PROVIDER_WARNING_INTERVAL_S:
             return
         self._last_provider_warning = now
         logger.warning("%s", text)
