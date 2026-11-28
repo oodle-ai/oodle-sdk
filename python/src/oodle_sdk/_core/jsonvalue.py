@@ -12,11 +12,22 @@ from typing import Any, cast
 
 
 def as_object(value: Any) -> dict[str, Any] | None:
-    """The value as a JSON object, or None when it is not one."""
+    """The value as a JSON object (a copy), or None when it is not one."""
+    if value is None:
+        return None
+    if type(value) is dict:
+        # The common case, on every message: a copy without a Python loop.
+        # The ABC check below costs more than the copy.
+        return dict(cast("dict[str, Any]", value))
     if isinstance(value, Mapping):
         items = cast("Mapping[Any, Any]", value)
         return {str(k): v for k, v in items.items()}
     return None
+
+
+def is_object(value: Any) -> bool:
+    """True for a JSON object. The dict check first: the ABC check is slow."""
+    return type(value) is dict or isinstance(value, Mapping)
 
 
 def as_list(value: Any) -> list[Any] | None:

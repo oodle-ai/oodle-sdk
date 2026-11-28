@@ -45,7 +45,7 @@ from oodle_sdk._core.content import (
     content_attribute,
     first_text,
 )
-from oodle_sdk._core.jsonvalue import as_list, as_object, as_str
+from oodle_sdk._core.jsonvalue import as_list, as_object, as_str, is_object
 from oodle_sdk.mcp.config import McpConfig, Settings, resolve
 from oodle_sdk.mcp.domain import DomainAttributes
 from oodle_sdk.mcp.feedback import Feedback, FeedbackReport, Refusal
@@ -155,6 +155,9 @@ class _Operation:
         # the provider ran and the span started.
         self._start = time.perf_counter() if started is None else started
         self._done = False
+        # Subclasses set this; an untraced message has no span to end and
+        # no duration to record.
+        self.traced = True
         self.error_type: str | None = None
         # The five caller-error codes are not failures of a server, but a
         # client did send a request that failed, so the client counts them.
@@ -227,6 +230,10 @@ class _Operation:
 
     def _finish(self) -> None:
         self._done = True
+        if not self.traced:
+            # No span was opened and no attributes were built: a duration
+            # point here would carry empty attributes.
+            return
         duration = time.perf_counter() - self._start
         self._core.record_duration(self, duration)
         self.span.end()
@@ -502,7 +509,7 @@ class ServerCore(_CoreBase):
         prompt_name = prompt_name if isinstance(prompt_name, str) else None
 
         intent: str | None = None
-        if tool_name is not None and isinstance(params.get("arguments"), Mapping):
+        if tool_name is not None and is_object(params.get("arguments")):
             arguments = dict(params["arguments"])
             intent = self.intent.take(tool_name, arguments)
             params["arguments"] = arguments
@@ -523,8 +530,9 @@ class ServerCore(_CoreBase):
             client_version=client_version,
             domain={},
         )
-        facts.domain = self.domain.for_message(
-            ProviderRequest(
+        request: ProviderRequest | None = None
+        if self.domain.wants_request:
+            request = ProviderRequest(
                 method=method,
                 params=params,
                 meta=meta,
@@ -534,9 +542,8 @@ class ServerCore(_CoreBase):
                 client_version=client_version,
                 session_id=session.session_id,
                 headers=dict(transport.http.headers) if transport.http else {},
-            ),
-            parent,
-        )
+            )
+        facts.domain = self.domain.for_message(request, parent)
 
         attrs = dict(facts.domain)
         attrs.update(self._target_attributes(facts, transport))
@@ -887,17 +894,17 @@ class ClientCore(_CoreBase):
         token: object | None = None
         ctx = ambient
         if traced:
-            facts.domain = self.domain.for_message(
-                ProviderRequest(
+            request: ProviderRequest | None = None
+            if self.domain.wants_request:
+                request = ProviderRequest(
                     method=method,
                     params=params,
                     meta=meta,
                     tool_name=tool_name,
                     prompt_name=prompt_name,
                     session_id=session.session_id,
-                ),
-                ambient,
-            )
+                )
+            facts.domain = self.domain.for_message(request, ambient)
             attrs = dict(facts.domain)
             attrs.update(self._target_attributes(facts, transport))
             self._request_id_attr(message, attrs)

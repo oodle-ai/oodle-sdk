@@ -40,6 +40,7 @@ def make_server(name: str, tracer_provider: TracerProvider) -> Any:
     ``add`` must see no ``intent`` argument, or its validation fails.
     ``fail`` raises, so the library answers with an isError result.
     ``nested`` opens a child span and a span on a worker thread (P4).
+    ``fetch`` makes one HTTP request with httpx, for the HTTP client span (P4).
     ``wait`` blocks until ``release`` is set, for the concurrency test (P5).
     """
     if mcp_major() == 2:
@@ -73,6 +74,14 @@ def make_server(name: str, tracer_provider: TracerProvider) -> Any:
                     return "done"
 
             return await asyncio.to_thread(work)
+
+    @server.tool()
+    async def fetch(url: str) -> str:
+        import httpx
+
+        async with httpx.AsyncClient() as client:
+            response = await client.get(url)
+            return response.text
 
     @server.tool()
     async def wait(tag: str) -> str:

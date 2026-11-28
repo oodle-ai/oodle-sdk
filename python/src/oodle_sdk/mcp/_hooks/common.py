@@ -10,7 +10,7 @@ from collections.abc import AsyncGenerator, Callable, Mapping
 from contextlib import asynccontextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
 from opentelemetry.metrics import MeterProvider
 from opentelemetry.trace import TracerProvider
@@ -341,15 +341,15 @@ def dump(value: Any) -> dict[str, Any]:
     """A pydantic model, or a dict, as the JSON dict the wire would carry."""
     if value is None:
         return {}
-    as_map = as_object(value)
-    if as_map is not None:
-        return as_map
+    if type(value) is dict:
+        return dict(cast("dict[str, Any]", value))
     model_dump = getattr(value, "model_dump", None)
     if callable(model_dump):
-        return (
-            as_object(model_dump(by_alias=True, mode="json", exclude_none=True)) or {}
-        )
-    return {}
+        dumped: Any = model_dump(by_alias=True, mode="json", exclude_none=True)
+        if type(dumped) is dict:
+            return cast("dict[str, Any]", dumped)
+        return as_object(dumped) or {}
+    return as_object(value) or {}
 
 
 def result_of(reply: Mapping[str, Any] | None) -> dict[str, Any]:

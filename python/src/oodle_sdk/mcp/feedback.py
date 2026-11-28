@@ -299,6 +299,8 @@ class Feedback:
     ) -> None:
         self._config = config
         self._redactor = redactor or Redactor()
+        # Read on every message; the configuration does not change.
+        self._names = config.tool_names()
 
     @property
     def enabled(self) -> bool:
@@ -313,10 +315,10 @@ class Feedback:
         return self._config.request_feature if self._config.enabled else None
 
     def tool_names(self) -> frozenset[str]:
-        return self._config.tool_names()
+        return self._names
 
     def is_feedback_tool(self, name: str | None) -> bool:
-        return name is not None and name in self.tool_names()
+        return name is not None and name in self._names
 
     def listing(self) -> list[dict[str, Any]]:
         """The two tools as they go into every tools/list result."""

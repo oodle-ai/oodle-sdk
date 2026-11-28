@@ -127,20 +127,31 @@ def _raw_request(request_id: Any, model: Any) -> dict[str, Any]:
     return message
 
 
-def _reply_of(request_id: Any, response: Any, types: Any) -> dict[str, Any]:
+def _reply_of(
+    request_id: Any, response: Any, types: Any
+) -> tuple[dict[str, Any], dict[str, Any] | None]:
+    """The JSON-RPC reply of a library response, and the dumped result."""
     if isinstance(response, types.ErrorData):
-        return common.error_reply(
+        reply = common.error_reply(
             request_id, response.code, response.message, response.data
         )
-    return common.result_reply(request_id, common.dump(response))
+        return reply, None
+    dumped = common.dump(response)
+    return common.result_reply(request_id, dumped), dumped
 
 
-def _rebuild(response: Any, reply: dict[str, Any] | None, types: Any) -> Any:
-    """The library response that carries the core's rewritten result."""
-    if reply is None or isinstance(response, types.ErrorData):
+def _rebuild(
+    response: Any, reply: dict[str, Any] | None, dumped: dict[str, Any] | None
+) -> Any:
+    """The library response that carries the core's rewritten result.
+
+    ``dumped`` is the result as the core saw it; the one dump serves both the
+    reply and this comparison.
+    """
+    if reply is None or dumped is None:
         return response
     result = common.result_of(reply)
-    if result == common.dump(response):
+    if result == dumped:
         return response
     return _revalidated(response, result)
 
@@ -188,10 +199,8 @@ class _Responder:
             await self._respond(body)
 
     def _rebuilt(self, response: Any) -> Any:
-        reply = self._inbound.complete(
-            _reply_of(self._request_id, response, self._types)
-        )
-        return _rebuild(response, reply, self._types)
+        reply, dumped = _reply_of(self._request_id, response, self._types)
+        return _rebuild(response, self._inbound.complete(reply), dumped)
 
     def finish(self, error: BaseException | None) -> None:
         """End the span when the handler left without a reply."""

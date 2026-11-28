@@ -37,6 +37,13 @@ own version; a line names the package it affects.
   each call; the library adapter marks sessions that one task serves, so the
   stale-parent rule (P3) no longer depends on the session id header; client
   notifications on `mcp` 1.x get a span when `trace_notifications` is on.
+- python: an untraced message (a notification with `trace_notifications`
+  off) records no duration point; before, a point with empty attributes
+  could reach the histogram. The live tests cover the HTTP client span under
+  the server span (P4, `httpx` with its OpenTelemetry instrumentation). The
+  mcp 1.x adapter dumps each reply once and the core builds the provider's
+  request view only when a provider is set; `python/benchmarks/overhead.py`
+  measures the latency the SDK adds to one tool call.
 
 - typescript: the pure core of `@oodle-ai/sdk/mcp` (`ServerCore`, `ClientCore`,
   the `toolSpan` helper), the constants module with the proposed names,
