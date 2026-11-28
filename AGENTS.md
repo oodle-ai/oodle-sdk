@@ -66,6 +66,34 @@ agent observability comes later as a sibling module in the same packages.
 - `python/LICENSE` and `python/NOTICE` are copies of the root files, because
   the wheel must carry them. Change the root files and copy.
 
+## TypeScript package (`typescript/`)
+
+- `npm ci`, `npm test`, `npm run lint`, `npm run typecheck`, `npm run build`.
+  Node 22.15 or later: the OpenTelemetry JS 3.x packages need it.
+- The core has no attach/detach: `receive()` and `send()` return the
+  context to run the handler in (`inbound.context`); the hooks and the
+  harness use `context.with`. The `execute_tool` helper finds the request
+  through a context key set on that context.
+- vitest stays on 3.x: the peer set of vitest 4 makes npm 10.9 (Node 22)
+  fail with `Cannot read properties of null (reading 'edgesOut')` on a
+  fresh install.
+- The log lines go through `src/core/logging.ts` (`setLogSink`); the
+  logger names are part of the fixture contract.
+- `@modelcontextprotocol/sdk` 1.x has no package root export. The shared
+  `require` hook of `@opentelemetry/instrumentation` resolves the root and
+  skips every file of the package, so `OodleMcpInstrumentation.enable()`
+  installs its own `require-in-the-middle` hook named after the two files
+  (`.../dist/cjs/server`, no extension, no final `index`). The ESM loader
+  hook names files with the full path (`.../dist/esm/server/index.js`).
+- `@oodle-ai/sdk/mcp/register` registers the ESM loader hook itself and
+  imports the module through the package self-reference, so the entry does
+  not bundle a second copy. The registries of the hooks live on
+  `globalThis` under `Symbol.for` keys: the ESM and the CommonJS build may
+  both load in one process and must share them.
+- `npm run e2e` runs the zero-code mode on the built package under plain
+  Node, once with `require` and once with `--import`; vitest loads modules
+  itself, so it cannot cover those paths.
+
 ## Public repository
 
 This repository is public. Nothing in it names an internal service, host,

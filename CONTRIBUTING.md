@@ -44,6 +44,13 @@ that each attribute a fixture names is documented in
 `spec/mcp/attributes.md`, and checks that each propagation rule a fixture
 cites exists in `spec/mcp/propagation.md`.
 
+## Run the package checks
+
+```
+cd python && uv sync && uv run pytest && uv run ruff check . && uv run mypy
+cd typescript && npm ci && npm test && npm run lint && npm run typecheck
+```
+
 ## Pull requests
 
 - One topic for each pull request.
