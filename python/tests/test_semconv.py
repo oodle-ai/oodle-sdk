@@ -12,7 +12,7 @@ from tests.harness import SPEC_DIR
 def _proposed_in_spec() -> set[str]:
     text = (SPEC_DIR / "mcp" / "attributes.md").read_text(encoding="utf-8")
     section = text.split("## 11. Proposed names", 1)[1].split(
-        "### Names that moved", 1
+        "### Hosts with names of their own", 1
     )[0]
     return set(re.findall(r"^\| `([a-z_.]+)` \|", section, flags=re.MULTILINE))
 
