@@ -63,10 +63,10 @@ Follow the OpenTelemetry GenAI MCP conventions (`open-telemetry/semantic-convent
 
 Server span, kind SERVER, name `{mcp.method.name} {target}`, where target is the tool or prompt name (never the resource URI by default):
 
-- `mcp.method.name`, `jsonrpc.request.id`, `mcp.protocol.version`, `mcp.session.id` (when the transport has one), `gen_ai.operation.name` (`execute_tool`), `gen_ai.tool.name`, `gen_ai.prompt.name`, `mcp.resource.uri` (Opt-In), `network.transport`, `network.protocol.name/version`, `client.address` (first `X-Forwarded-For` hop on HTTP), `user_agent.original`.
+- `mcp.method.name`, `jsonrpc.request.id`, `mcp.protocol.version`, `mcp.session.id` (when the transport has one), `gen_ai.operation.name` (`execute_tool`), `gen_ai.tool.name`, `gen_ai.prompt.name`, `mcp.resource.uri` (Opt-In), `network.transport`, `network.protocol.name/version`, `client.address` (on HTTP: first `X-Forwarded-For` hop, else first `Forwarded` `for=`, else the peer address), `user_agent.original`.
 - `mcp.client.name/version`: from `initialize`, from `_meta["io.modelcontextprotocol/clientInfo"]` (2026-07-28), or from the User-Agent when neither exists (groot does this today).
 - Errors: a JSON-RPC error gives `rpc.status_code` and `error.type` = the code. The codes that mean a bad request (-32700, -32600, -32601, -32602, -32002) keep status UNSET. A tool result with `isError: true` gives `error.type=tool_error` and status ERROR with the first text. An exception that reaches the SDK itself gives the exception class name; this happens on the `execute_tool` helper span, because every supported library turns a tool exception into an `isError` result before the dispatch hook sees it, so the request span shows `tool_error`.
-- With content capture on (the default): `gen_ai.tool.call.arguments` and `gen_ai.tool.call.result`, cut to a configurable limit (default 4000 characters), with credential-like keys and binary content redacted.
+- With content capture on (the default): `gen_ai.tool.call.arguments` and `gen_ai.tool.call.result`, cut to a configurable limit (default 4000 characters), with credential-like keys and binary content redacted (`keep_keys` spares named keys such as pagination tokens). The same rules run on the arguments text of a bug report.
 - Notifications: a span for each incoming and outgoing notification is optional (off by default, to keep traces small).
 
 Client span, kind CLIENT: the same name and attributes, plus `server.address` and `server.port` on HTTP.
