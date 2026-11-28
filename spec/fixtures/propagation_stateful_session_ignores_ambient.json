@@ -1,0 +1,74 @@
+{
+  "$schema": "./fixture.schema.json",
+  "name": "propagation_stateful_session_ignores_ambient",
+  "rules": [
+    "P3"
+  ],
+  "description": "P3: on a stateful session the ambient context is the span of the first request, so a message with neither _meta nor an HTTP traceparent starts a new root instead of a child of that span.",
+  "side": "server",
+  "transport": {
+    "kind": "streamable_http",
+    "http": {
+      "headers": {
+        "mcp-protocol-version": "2025-11-25"
+      },
+      "http_version": "1.1",
+      "session_id": "sess-10"
+    }
+  },
+  "config": {
+    "intent": false,
+    "feedback": false
+  },
+  "server": {
+    "tools": []
+  },
+  "ambient": {
+    "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+  },
+  "exchange": [
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 50,
+        "method": "tools/list"
+      },
+      "reply": {
+        "jsonrpc": "2.0",
+        "id": 50,
+        "result": {
+          "tools": []
+        }
+      }
+    }
+  ],
+  "expect": {
+    "spans": [
+      {
+        "name": "tools/list",
+        "kind": "SERVER",
+        "status": {
+          "code": "UNSET"
+        },
+        "parent": "none",
+        "links": [],
+        "attributes": {
+          "mcp.session.id": "sess-10"
+        }
+      }
+    ],
+    "metrics": [
+      {
+        "name": "mcp.server.operation.duration",
+        "attributes": {
+          "mcp.method.name": "tools/list",
+          "mcp.protocol.version": "2025-11-25",
+          "network.transport": "tcp",
+          "network.protocol.name": "http",
+          "network.protocol.version": "1.1"
+        },
+        "count": 1
+      }
+    ]
+  }
+}
