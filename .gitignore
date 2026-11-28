@@ -19,3 +19,6 @@ coverage/
 .idea/
 .vscode/
 *.swp
+
+# Cross-language e2e
+e2e/cross-language/.venv/

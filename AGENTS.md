@@ -98,6 +98,19 @@ agent observability comes later as a sibling module in the same packages.
   Node, once with `require` and once with `--import`; vitest loads modules
   itself, so it cannot cover those paths.
 
+## Cross-language e2e (`e2e/cross-language/`)
+
+- `run.py` is stdlib only and builds its own `.venv` with `uv` on the first
+  run: the client scripts spawn the server with the library's default
+  environment (a short allow-list), so the server command must be a plain
+  interpreter path, not `uv run`. Pass `--python` to use another one.
+- The Node side links the TypeScript package with `file:../../typescript`;
+  the link needs `npm run build` there first. Two copies of
+  `@opentelemetry/api` load (one per `node_modules`); they share one global
+  registry, so the providers and the propagator still meet.
+- Both sides write the same span record (`spans_sink.py`, `spans_sink.mjs`);
+  change both when the record changes.
+
 ## Public repository
 
 This repository is public. Nothing in it names an internal service, host,

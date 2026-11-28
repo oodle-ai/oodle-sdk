@@ -22,6 +22,12 @@ own version; a line names the package it affects.
   on tag push, with PyPI and npm trusted publishing behind an environment
   approval, every action pinned to a commit and moved by Dependabot, and
   `docs/releasing.md`.
+- e2e: the cross-language end-to-end test (`e2e/cross-language`): a client
+  in one language with a server in the other over stdio, both instrumented,
+  give one trace with the client span as the parent; all four pairings run
+  in CI.
+- python, typescript: an overhead benchmark per package
+  (`python/benchmarks/overhead.py`, `typescript/bench/overhead.mjs`).
 - python: the pure core of `oodle_sdk.mcp` (`ServerCore`, `ClientCore`, the
   `execute_tool` helper span), the constants module with the proposed names,
   configuration, content redaction and limits, domain attributes, intent,

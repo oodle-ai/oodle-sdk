@@ -1,0 +1,41 @@
+name: e2e
+
+on:
+  pull_request:
+    paths:
+      - "e2e/**"
+      - "python/**"
+      - "typescript/**"
+      - ".github/workflows/e2e.yml"
+  push:
+    branches: [main]
+    paths: ["e2e/**", "python/**", "typescript/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  cross-language:
+    # A client in one language with a server in the other, over stdio: one
+    # trace, the client span as the parent (design record, section 5, rule 9).
+    name: Cross-language (stdio)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: |
+            typescript/package-lock.json
+            e2e/cross-language/package-lock.json
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - run: npm ci
+        working-directory: typescript
+      - run: npm run build
+        working-directory: typescript
+      - run: npm ci
+        working-directory: e2e/cross-language
+      - run: python3 e2e/cross-language/run.py

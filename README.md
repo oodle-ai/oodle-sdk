@@ -61,10 +61,23 @@ spec/        language-neutral contract: attributes, intent, feedback schema,
              propagation rules, golden fixtures shared by both languages,
              the draft upstream proposal
 docs/design  the design record
-python/      PyPI oodle-sdk      (phase 2)
-typescript/  npm @oodle-ai/sdk   (phase 3)
-examples/    runnable examples   (phase 4)
+python/      PyPI oodle-sdk
+typescript/  npm @oodle-ai/sdk
+e2e/         cross-language end-to-end test: a client in one language with
+             a server in the other, over stdio, gives one trace
 ```
+
+## Overhead
+
+Each package has a benchmark that calls one tool many times over an
+in-memory transport, with and without the SDK, on a tracer provider that
+drops every span: `python/benchmarks/overhead.py` and
+`typescript/bench/overhead.mjs`. The difference of the medians is the cost
+of the two spans, the `_meta` rewrite and the listing rewrite, without an
+exporter. Measured on one developer machine with content capture off, the
+SDK adds about 0.02 ms to a call in Node and about 0.3 ms in Python; the
+Python number is above the design target of 0.2 ms and is tracked as open
+work. Run the benchmark on your own machine before you rely on a number.
 
 ## License
 
