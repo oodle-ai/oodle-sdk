@@ -1,7 +1,7 @@
 {
   "$schema": "./fixture.schema.json",
   "name": "client_tools_call_injects_meta",
-  "description": "P1: the client span is a child of the caller's span, and its context goes into params._meta through the global propagator (traceparent and baggage), next to the keys the caller already set. The span records the server address and port and the session id.",
+  "description": "P1: the client span is a child of the caller's span. Its context goes into params._meta through the global propagator (traceparent and baggage), next to the keys the caller set. A stale traceparent the caller left in _meta is overwritten; every other key stays. The client never strips the intent. The span records the server address and port and the session id.",
   "rules": [
     "P1"
   ],
@@ -30,7 +30,8 @@
             "location": "Paris"
           },
           "_meta": {
-            "x-app": "kept"
+            "x-app": "kept",
+            "traceparent": "00-11111111111111111111111111111111-2222222222222222-01"
           }
         }
       },
@@ -57,10 +58,7 @@
         "params": {
           "name": "get_weather",
           "arguments": {
-            "location": "Paris",
-            "intent": {
-              "$absent": true
-            }
+            "location": "Paris"
           },
           "_meta": {
             "x-app": "kept",
@@ -138,7 +136,9 @@
           "gen_ai.tool.name": "get_weather",
           "network.transport": "tcp",
           "server.address": "mcp.example.com",
-          "server.port": 8443
+          "server.port": 8443,
+          "gen_ai.operation.name": "execute_tool",
+          "network.protocol.name": "http"
         },
         "count": 1
       }

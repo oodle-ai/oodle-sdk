@@ -84,7 +84,9 @@
           "mcp.method.name": "prompts/get",
           "gen_ai.prompt.name": "analyze-code",
           "mcp.protocol.version": "2025-11-25",
-          "network.transport": "tcp"
+          "network.transport": "tcp",
+          "network.protocol.name": "http",
+          "network.protocol.version": "1.1"
         },
         "count": 1
       }

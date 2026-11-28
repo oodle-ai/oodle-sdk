@@ -3,7 +3,8 @@
 This document lists every attribute the MCP module records, with its
 requirement level, its type, its source and where the value comes from. It
 follows the OpenTelemetry GenAI semantic conventions for MCP
-(`docs/gen-ai/mcp.md`, commit `191fc4e3`). Where this SDK adds to the
+(`docs/gen-ai/mcp.md`, at the commit that [`../README.md`](../README.md)
+pins). Where this SDK adds to the
 conventions or chooses a default, the row says so.
 
 **Requirement levels** are the OpenTelemetry levels: *Required*,
@@ -58,7 +59,9 @@ when `trace_notifications` is on.
 | `network.transport` | Recommended | string | semconv | `tcp` for HTTP, `pipe` for stdio. | |
 | `network.protocol.name` | Recommended: HTTP | string | semconv | Constant `http`. | Absent on stdio. |
 | `network.protocol.version` | Recommended: HTTP | string | semconv | The HTTP version of the request (`1.1`, `2`). | Absent on stdio. |
-| `client.address` | Recommended | string | semconv | The first hop of `X-Forwarded-For`. | Absent without that header. The connection peer is a proxy in every deployment this SDK targets, and its address tells nothing about the client. |
+| `client.address` | Recommended | string | semconv | The first source that has a value: the first hop of `X-Forwarded-For`; the first `for=` of a `Forwarded` header; the peer address of the connection, when the transport gives it. | The conventions ask for the client behind any intermediary when it is available; without a proxy, the peer is the client. |
+| `client.port` | not recorded | | semconv | | `X-Forwarded-For` and `Forwarded` carry no port, and one rule for every source keeps a dashboard from mixing proxy ports with client ports. |
+| `jsonrpc.protocol.version` | not recorded | | semconv | | The SDK handles JSON-RPC 2.0 only, and the conventions ask for the value only when it is not `2.0`. |
 | `user_agent.original` | Recommended: HTTP | string | semconv | The `User-Agent` header. | |
 | `mcp.client.name` | Recommended | string | semconv | See [Client identity](#7-client-identity). | |
 | `mcp.client.version` | Recommended | string | semconv | See [Client identity](#7-client-identity). | |
@@ -86,7 +89,7 @@ when `trace_notifications` is on.
 | `gen_ai.tool.name` | Conditionally Required: `tools/call` | string | semconv | `params.name` | |
 | `gen_ai.prompt.name` | Conditionally Required: `prompts/get` | string | semconv | `params.name` | |
 | `mcp.resource.uri` | Conditionally Required: resource methods | string | semconv | `params.uri` | |
-| `gen_ai.tool.call.arguments` | On by default | string (JSON) | semconv | `params.arguments`, redacted and cut. | The client does not remove an intent: the server owns that rule. |
+| `gen_ai.tool.call.arguments` | On by default | string (JSON) | semconv | `params.arguments`, redacted and cut. | The client does not remove an intent and never records `gen_ai.tool.call.intent`: the server owns that rule, and an `intent` key goes to the server inside the arguments. |
 | `gen_ai.tool.call.result` | On by default | string (JSON) | semconv | The reply `result`, redacted and cut. | |
 | `gen_ai.prompt.variables` | On by default | string (JSON) | semconv | `params.arguments` of `prompts/get`. | |
 | `rpc.status_code` | Conditionally Required: JSON-RPC error reply | string | semconv | `str(error.code)` | |
@@ -136,8 +139,8 @@ A `report_bug` or `request_feature` call records these on its
 | `gen_ai.feedback.type` | string | proposed | `bug` for `report_bug`, `feature_request` for `request_feature`. |
 | `gen_ai.feedback.category` | string | proposed | The bug `category`, or the feature `kind`, after the default mapping in [`feedback.schema.json`](feedback.schema.json). |
 | `gen_ai.feedback.severity` | string | proposed | `blocked`, `workaround` or `minor`, after the default mapping. |
-| `gen_ai.feedback.tool.name` | string | proposed | The tool the report is about (the `tool_name` argument). `gen_ai.tool.name` on this span is `report_bug` or `request_feature`. |
-| `gen_ai.feedback.tool.call.arguments` | string | proposed | The `arguments` argument: the JSON of the call that failed. Bug only. |
+| `gen_ai.feedback.tool.name` | string | proposed | The tool the report is about (the `tool_name` argument). `gen_ai.tool.name` on this span is `report_bug` or `request_feature`. Not set when the argument is empty or `none` (case-insensitive): the schema offers `none` to an agent that reports no tool, and `none` as a tool name would mislead a dashboard. |
+| `gen_ai.feedback.tool.call.arguments` | string | proposed | The `arguments` argument: the JSON of the call that failed, after [redaction](#6-content-capture-limits-and-redaction) when it parses as JSON. Bug only. |
 | `gen_ai.feedback.summary` | string | proposed | |
 | `gen_ai.tool.call.intent` | string | proposed | The `goal` argument: what the user asked and the step the agent was on. The same concept as the intent of a tool call, so one name. |
 | `gen_ai.feedback.actual` | string | proposed | Bug only. |
@@ -156,23 +159,32 @@ attributes as the list above (every `gen_ai.feedback.*` that is set,
 `gen_ai.tool.call.intent`, and the domain attributes), for backends that read
 events and not span attributes.
 
-Feedback text is **not** redacted: it is what the agent chose to report, and a
-cut or masked report is hard to act on.
+The free-text fields (`summary`, `actual`, `expected`, `proposal`,
+`workaround`) are **not** redacted: they are what the agent chose to report,
+and a cut or masked report is hard to act on. The `arguments` field is the
+same data that `gen_ai.tool.call.arguments` redacts one span up, so when it
+parses as a JSON value the SDK applies the redaction rules of section 6 to it
+before the value reaches the span, the event, the log line and the hook, and
+then serializes it again (compact). A value that does not parse stays as the
+agent sent it. The `arguments` field is never cut on the span.
 
 ## 4. Status and `error.type`
 
 | Case | Span status | Status description | `error.type` | `rpc.status_code` |
 | --- | --- | --- | --- | --- |
 | Reply has `result`, and `result.isError` is not `true` | `UNSET` | | not set | not set |
-| Reply has `error` with code `-32700`, `-32600`, `-32601`, `-32602` or `-32002` | `UNSET` | | not set | the code |
-| Reply has `error` with any other code | `ERROR` | `error.message` | the code as a string | the code |
+| Server side: reply has `error` with code `-32700`, `-32600`, `-32601`, `-32602` or `-32002` | `UNSET` | | not set | the code |
+| Server side: reply has `error` with any other code | `ERROR` | `error.message` | the code as a string | the code |
+| Client side: reply has `error` with any code | `ERROR` | `error.message` | the code as a string | the code |
 | Reply `result.isError` is `true` | `ERROR` | The `text` of the first text content item, cut to 500 characters; empty when there is none | `tool_error` | not set |
 | An exception reaches the SDK and no reply is produced | `ERROR` | The exception text | The exception class name | not set |
 | Client side: the HTTP response ends the request without a JSON-RPC message | `ERROR` | The HTTP reason | The HTTP status code as a string | not set |
 | Client side: a transport error or timeout | `ERROR` | The exception text | The exception class name | not set |
 
 The codes in the second row say the caller sent a request the server could
-not serve. They are not server failures and must not raise the error rate.
+not serve. They are not server failures and must not raise the error rate of
+the server. On the client side the conventions count every JSON-RPC error
+code as an error: the client did send a request that failed.
 
 Every supported MCP library turns an exception in a tool handler into an
 `isError` result before the dispatch hook sees it, so a tool exception gives
@@ -197,18 +209,25 @@ duration. Also recorded for notifications when they are traced.
 | Attribute | Level | Notes |
 | --- | --- | --- |
 | `mcp.method.name` | Required | guarded |
+| `gen_ai.operation.name` | Recommended: `tools/call` only | constant `execute_tool`, so no new series |
 | `gen_ai.tool.name` | Conditionally Required: `tools/call` | guarded |
 | `gen_ai.prompt.name` | Conditionally Required: `prompts/get` | guarded |
 | `error.type` | Conditionally Required: failure | The same value as the span. Exception class names are bounded by the code, so they pass unguarded. |
 | `rpc.status_code` | Conditionally Required: JSON-RPC error reply | |
 | `mcp.protocol.version` | Recommended | |
 | `network.transport` | Recommended | |
+| `network.protocol.name` | Recommended: HTTP | constant `http` |
+| `network.protocol.version` | Recommended: HTTP, when known | `1.1` or `2` |
 | keys in `metric_attributes` | as configured | host application |
+
+`mcp.resource.uri` is Opt-In on this metric in the conventions and never goes
+on it here: a URI is one series for each resource.
 
 ### `mcp.client.operation.duration` (histogram, s; semconv)
 
 The same attributes as the server metric, plus `server.address` and
-`server.port` on HTTP.
+`server.port` on HTTP. `error.type` and `rpc.status_code` follow the client
+row of section 4, so every JSON-RPC error code is an error here.
 
 ### `mcp.server.session.duration` and `mcp.client.session.duration` (histogram, s; semconv)
 
@@ -259,21 +278,31 @@ and the `gen_ai.feedback.*` attributes are not content and stay on.
 
 ### Encoding
 
-A content attribute is a **JSON string**: the OpenTelemetry attribute APIs in
-Python and JavaScript accept primitive values and homogeneous arrays only, and
-a JSON string is the form that the Oodle UI reads today. Both languages
-serialize compactly, with no whitespace between tokens and with non-ASCII
-characters kept as they are (`json.dumps(v, separators=(",", ":"),
-ensure_ascii=False)` and `JSON.stringify(v)`), so the same value has the same
-length in both.
+A content attribute is a **JSON string**. The conventions ask for an
+`AnyValue` for `gen_ai.tool.call.arguments`, `gen_ai.tool.call.result` and
+`gen_ai.prompt.variables`; this SDK deviates, because the OpenTelemetry
+attribute APIs in Python and JavaScript accept primitive values and
+homogeneous arrays only, and a JSON string is the form that the Oodle UI reads
+today. When both SDKs accept complex attribute values, the string form goes
+and the deviation ends. Both languages serialize compactly, with no whitespace
+between tokens and with non-ASCII characters kept as they are
+(`json.dumps(v, separators=(",", ":"), ensure_ascii=False)` and
+`JSON.stringify(v)`). Numbers follow each language's JSON serializer
+(Python writes `1.0`, JavaScript writes `1`; `NaN` is `NaN` in Python and
+`null` in JavaScript), so a fixture that compares an exact string uses ASCII
+text and integers only.
 
 ### Limits
 
 `max_content_chars` (default `4000`, environment `OODLE_MCP_MAX_CONTENT_CHARS`)
-bounds each content attribute. A longer serialized value is cut to the limit
-and the marker `... [cut from N chars]` is appended, where N is the length
-before the cut. The status description of a `tool_error` is cut to 500
-characters with no marker.
+bounds each content attribute. The unit is the **Unicode code point**: Python
+`len` counts code points, and the TypeScript package counts the same way
+(`Array.from(s)`), so one value is cut at the same place in both. When a
+serialized value is longer than the limit, the SDK keeps the first
+`max_content_chars` code points and appends the marker
+`... [cut from N chars]`, where N is the code-point length before the cut. The
+SDK cuts the status description of a `tool_error` to 500 code points, with no
+marker.
 
 ### Redaction
 
@@ -284,8 +313,11 @@ nested object and array.
    `_` and spaces. If the normalized key equals or ends with one of
    `password`, `passwd`, `pwd`, `secret`, `token`, `apikey`, `accesskey`,
    `secretkey`, `privatekey`, `authorization`, `cookie`, `credential`,
-   `credentials`, `bearer`, `clientsecret`, the value becomes the string
-   `[REDACTED]`. The option `redact_keys` adds normalized keys to this list.
+   `credentials`, `bearer`, the value becomes the string `[REDACTED]`. The
+   option `redact_keys` adds normalized keys to this list. The ends-with rule
+   on `token` also redacts pagination keys such as `next_token` and
+   `page_token`; the option `keep_keys` names normalized keys that the rule
+   must leave as they are, and a key in `keep_keys` wins over the list.
 2. **Credential-like values.** A string that matches
    `^(Bearer|Basic) \S+` becomes `[REDACTED]`.
 3. **Binary content.** In a content item of type `image` or `audio`, and in a
@@ -323,9 +355,17 @@ has a `name`:
 
 A server author can add attributes of their own business domain (tenant,
 customer, plan, caller role) to the data the SDK makes. The SDK names none of
-them; the author gives the names. The tests of the SDK use `example.tenant`,
-`example.user`, `example.region`, `example.plan`, `example.called` and
-`example.nested`, and no other.
+them; the author gives the names. The tests of the SDK use these names and
+no other:
+
+| Test name | Role in the tests |
+| --- | --- |
+| `example.tenant` | the key the provider gives and the metric allowlist names |
+| `example.user` | a second provider key |
+| `example.region` | a static key |
+| `example.plan` | a key in baggage, the static map and the provider |
+| `example.called` | a provider key that reads the tool name |
+| `example.nested` | a value that is not an attribute type |
 
 ### Options
 
@@ -414,7 +454,7 @@ change. The draft upstream issue is
 | `gen_ai.feedback.tool.call.arguments` | span attribute | `gen_ai.tool.call.arguments` |
 | `gen_ai.feedback` | span event | |
 | `gen_ai.feedback.reports` | counter | |
-| `mcp.resource.contents` | span attribute | `mcp.resource.uri` |
+| `mcp.resource.contents` | span attribute | `mcp.resource.uri`; the draft proposes it beside `gen_ai.tool.call.result` |
 
 ### Names that moved from groot
 

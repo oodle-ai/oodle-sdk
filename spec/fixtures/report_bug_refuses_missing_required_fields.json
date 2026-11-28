@@ -1,0 +1,86 @@
+{
+  "$schema": "./fixture.schema.json",
+  "name": "report_bug_refuses_missing_required_fields",
+  "description": "Missing required fields are the only refusal. The reply is an isError result that names the missing fields in schema order. It gets no bug hint, no feedback span, no counter and no hook call.",
+  "side": "server",
+  "transport": {
+    "kind": "streamable_http",
+    "http": {
+      "headers": {
+        "mcp-protocol-version": "2025-11-25"
+      },
+      "http_version": "1.1"
+    }
+  },
+  "server": {
+    "tools": []
+  },
+  "exchange": [
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 20,
+        "method": "tools/call",
+        "params": {
+          "name": "report_bug",
+          "arguments": {
+            "summary": "missing fields"
+          }
+        }
+      },
+      "reply": null
+    }
+  ],
+  "expect": {
+    "handler_requests": [
+      null
+    ],
+    "replies": [
+      {
+        "jsonrpc": "2.0",
+        "id": 20,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Missing required arguments: tool_name, goal, actual"
+            }
+          ],
+          "isError": true
+        }
+      }
+    ],
+    "spans": [
+      {
+        "name": "tools/call report_bug",
+        "kind": "SERVER",
+        "status": {
+          "code": "ERROR",
+          "description": "Missing required arguments: tool_name, goal, actual"
+        },
+        "parent": "none",
+        "attributes": {
+          "gen_ai.tool.name": "report_bug",
+          "error.type": "tool_error"
+        }
+      }
+    ],
+    "metrics": [
+      {
+        "name": "mcp.server.operation.duration",
+        "attributes": {
+          "mcp.method.name": "tools/call",
+          "mcp.protocol.version": "2025-11-25",
+          "network.transport": "tcp",
+          "network.protocol.name": "http",
+          "network.protocol.version": "1.1",
+          "gen_ai.operation.name": "execute_tool",
+          "gen_ai.tool.name": "report_bug",
+          "error.type": "tool_error"
+        },
+        "count": 1
+      }
+    ],
+    "feedback_hook": []
+  }
+}

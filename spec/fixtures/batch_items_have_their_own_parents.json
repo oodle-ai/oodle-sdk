@@ -1,0 +1,132 @@
+{
+  "$schema": "./fixture.schema.json",
+  "name": "batch_items_have_their_own_parents",
+  "description": "Two requests in one JSON-RPC batch share one HTTP request. Each gets its own span: the item with _meta takes _meta as its parent and links the HTTP context, the other takes the HTTP context.",
+  "side": "server",
+  "transport": {
+    "kind": "streamable_http",
+    "http": {
+      "headers": {
+        "mcp-protocol-version": "2025-11-25",
+        "traceparent": "00-7d1c3e0a9b4f4d2e8a6c5b7e9f0a1b2c-1a2b3c4d5e6f7081-01"
+      },
+      "http_version": "1.1"
+    }
+  },
+  "config": {
+    "intent": false,
+    "feedback": false
+  },
+  "server": {
+    "tools": [
+      {
+        "name": "get_weather",
+        "inputSchema": {
+          "type": "object"
+        }
+      }
+    ]
+  },
+  "exchange": [
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 39,
+        "method": "tools/call",
+        "params": {
+          "name": "get_weather",
+          "arguments": {},
+          "_meta": {
+            "traceparent": "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"
+          }
+        }
+      },
+      "batch": "b1",
+      "reply": {
+        "jsonrpc": "2.0",
+        "id": 39,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Sunny"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 40,
+        "method": "tools/list"
+      },
+      "batch": "b1",
+      "reply": {
+        "jsonrpc": "2.0",
+        "id": 40,
+        "result": {
+          "tools": []
+        }
+      }
+    }
+  ],
+  "expect": {
+    "spans": [
+      {
+        "name": "tools/call get_weather",
+        "kind": "SERVER",
+        "status": {
+          "code": "UNSET"
+        },
+        "parent": "meta",
+        "trace_id": "0af7651916cd43dd8448eb211c80319c",
+        "links": [
+          "http"
+        ],
+        "attributes": {
+          "jsonrpc.request.id": "39"
+        }
+      },
+      {
+        "name": "tools/list",
+        "kind": "SERVER",
+        "status": {
+          "code": "UNSET"
+        },
+        "parent": "http",
+        "trace_id": "7d1c3e0a9b4f4d2e8a6c5b7e9f0a1b2c",
+        "links": [],
+        "attributes": {
+          "jsonrpc.request.id": "40"
+        }
+      }
+    ],
+    "metrics": [
+      {
+        "name": "mcp.server.operation.duration",
+        "attributes": {
+          "mcp.method.name": "tools/call",
+          "mcp.protocol.version": "2025-11-25",
+          "network.transport": "tcp",
+          "network.protocol.name": "http",
+          "network.protocol.version": "1.1",
+          "gen_ai.operation.name": "execute_tool",
+          "gen_ai.tool.name": "get_weather"
+        },
+        "count": 1
+      },
+      {
+        "name": "mcp.server.operation.duration",
+        "attributes": {
+          "mcp.method.name": "tools/list",
+          "mcp.protocol.version": "2025-11-25",
+          "network.transport": "tcp",
+          "network.protocol.name": "http",
+          "network.protocol.version": "1.1"
+        },
+        "count": 1
+      }
+    ]
+  }
+}

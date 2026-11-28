@@ -3,12 +3,30 @@
   "name": "domain_attributes_reach_feedback",
   "description": "Domain attributes of the request go on the feedback span, on the gen_ai.feedback event, into the on_feedback report as attributes, and (for the keys in metric_attributes) on the gen_ai.feedback.reports counter.",
   "side": "server",
-  "transport": { "kind": "streamable_http", "http": { "headers": { "mcp-protocol-version": "2025-11-25", "x-tenant": "acme" }, "http_version": "1.1" } },
-  "config": {
-    "attributes_provider": { "example.tenant": { "$header": "x-tenant" }, "example.user": "alice" },
-    "metric_attributes": ["example.tenant"]
+  "transport": {
+    "kind": "streamable_http",
+    "http": {
+      "headers": {
+        "mcp-protocol-version": "2025-11-25",
+        "x-tenant": "acme"
+      },
+      "http_version": "1.1"
+    }
   },
-  "server": { "tools": [] },
+  "config": {
+    "attributes_provider": {
+      "example.tenant": {
+        "$header": "x-tenant"
+      },
+      "example.user": "alice"
+    },
+    "metric_attributes": [
+      "example.tenant"
+    ]
+  },
+  "server": {
+    "tools": []
+  },
   "exchange": [
     {
       "request": {
@@ -17,27 +35,44 @@
         "method": "tools/call",
         "params": {
           "name": "request_feature",
-          "arguments": { "kind": "tool_change", "summary": "Add a limit parameter", "goal": "List the ten slowest queries", "proposal": "list_queries(limit)" }
+          "arguments": {
+            "kind": "tool_change",
+            "summary": "Add a limit parameter",
+            "goal": "List the ten slowest queries",
+            "proposal": "list_queries(limit)"
+          }
         }
       },
       "reply": null
     }
   ],
   "expect": {
-    "handler_requests": [null],
+    "handler_requests": [
+      null
+    ],
     "spans": [
       {
         "name": "tools/call request_feature",
         "kind": "SERVER",
-        "status": { "code": "UNSET" },
+        "status": {
+          "code": "UNSET"
+        },
         "parent": "none",
-        "attributes": { "gen_ai.tool.name": "request_feature", "example.tenant": "acme", "example.user": "alice" }
+        "attributes": {
+          "gen_ai.tool.name": "request_feature",
+          "example.tenant": "acme",
+          "example.user": "alice"
+        }
       },
       {
         "name": "execute_tool request_feature",
         "kind": "INTERNAL",
-        "status": { "code": "UNSET" },
-        "parent": { "span": "tools/call request_feature" },
+        "status": {
+          "code": "UNSET"
+        },
+        "parent": {
+          "span": "tools/call request_feature"
+        },
         "attributes": {
           "gen_ai.feedback.type": "feature_request",
           "gen_ai.feedback.category": "tool_change",
@@ -48,7 +83,12 @@
         "events": [
           {
             "name": "gen_ai.feedback",
-            "attributes": { "gen_ai.feedback.type": "feature_request", "gen_ai.tool.call.intent": "List the ten slowest queries", "example.tenant": "acme", "example.user": "alice" }
+            "attributes": {
+              "gen_ai.feedback.type": "feature_request",
+              "gen_ai.tool.call.intent": "List the ten slowest queries",
+              "example.tenant": "acme",
+              "example.user": "alice"
+            }
           }
         ]
       }
@@ -56,12 +96,26 @@
     "metrics": [
       {
         "name": "mcp.server.operation.duration",
-        "attributes": { "mcp.method.name": "tools/call", "gen_ai.tool.name": "request_feature", "mcp.protocol.version": "2025-11-25", "network.transport": "tcp", "example.tenant": "acme" },
+        "attributes": {
+          "mcp.method.name": "tools/call",
+          "gen_ai.tool.name": "request_feature",
+          "mcp.protocol.version": "2025-11-25",
+          "network.transport": "tcp",
+          "example.tenant": "acme",
+          "gen_ai.operation.name": "execute_tool",
+          "network.protocol.name": "http",
+          "network.protocol.version": "1.1"
+        },
         "count": 1
       },
       {
         "name": "gen_ai.feedback.reports",
-        "attributes": { "gen_ai.feedback.type": "feature_request", "gen_ai.feedback.category": "tool_change", "gen_ai.feedback.severity": "workaround", "example.tenant": "acme" },
+        "attributes": {
+          "gen_ai.feedback.type": "feature_request",
+          "gen_ai.feedback.category": "tool_change",
+          "gen_ai.feedback.severity": "workaround",
+          "example.tenant": "acme"
+        },
         "value": 1
       }
     ],
@@ -72,7 +126,10 @@
         "summary": "Add a limit parameter",
         "intent": "List the ten slowest queries",
         "proposal": "list_queries(limit)",
-        "attributes": { "example.tenant": "acme", "example.user": "alice" }
+        "attributes": {
+          "example.tenant": "acme",
+          "example.user": "alice"
+        }
       }
     ]
   }

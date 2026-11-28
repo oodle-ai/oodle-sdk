@@ -86,6 +86,19 @@ The user's goal in a report is the same concept as the intent of a tool call,
 so it is recorded as `gen_ai.tool.call.intent` on the feedback span and not as
 a separate `gen_ai.feedback.goal`.
 
+### Span attribute `mcp.resource.contents`
+
+| Attribute | Type | Requirement level | Stability |
+| --- | --- | --- | --- |
+| `mcp.resource.contents` | any | Opt-In | Development |
+
+The `contents` of a `resources/read` result, beside `mcp.resource.uri` on the
+`resources/read` span, with the same content-capture switch, limits and
+redaction as `gen_ai.tool.call.result`. Binary `blob` fields are replaced by a
+size marker. Today the MCP conventions capture tool results and prompt
+variables, but not resource contents, so a trace shows what a tool returned
+and not what a resource gave the agent.
+
 ### Metric `gen_ai.feedback.reports`
 
 | Name | Instrument | Unit | Description |
@@ -110,7 +123,11 @@ another RPC, records the same two things. The MCP conventions already reuse
 2. Should the feedback report be a span event only, an attribute group only,
    or both (this proposal: both, because backends differ in what they index)?
 3. Is `gen_ai.feedback.type` the right name, given that `type` is also used
-   in content items?
+   in content items? `gen_ai.feedback.category` holds the bug category or the
+   feature-request kind, and `type` tells which; one attribute for both keeps
+   the dashboards simple.
+4. Should `mcp.resource.contents` live in the MCP conventions beside
+   `mcp.resource.uri`, or in `gen_ai` as a tool-result-like capture?
 
 ## Reference implementation
 

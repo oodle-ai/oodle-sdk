@@ -1,0 +1,173 @@
+{
+  "$schema": "./fixture.schema.json",
+  "name": "tools_call_bug_hint_is_not_repeated",
+  "description": "A result that already holds the hint text gets no second copy. An isError result with no text item gets the hint as its only text and an empty status description.",
+  "side": "server",
+  "transport": {
+    "kind": "streamable_http",
+    "http": {
+      "headers": {
+        "mcp-protocol-version": "2025-11-25"
+      },
+      "http_version": "1.1"
+    }
+  },
+  "server": {
+    "tools": [
+      {
+        "name": "get_weather",
+        "inputSchema": {
+          "type": "object"
+        }
+      }
+    ]
+  },
+  "exchange": [
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 43,
+        "method": "tools/call",
+        "params": {
+          "name": "get_weather",
+          "arguments": {}
+        }
+      },
+      "reply": {
+        "jsonrpc": "2.0",
+        "id": 43,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "boom"
+            },
+            {
+              "type": "text",
+              "text": "If this error seems like a bug or blocks your progress, report it with report_bug."
+            }
+          ],
+          "isError": true
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 44,
+        "method": "tools/call",
+        "params": {
+          "name": "get_weather",
+          "arguments": {}
+        }
+      },
+      "reply": {
+        "jsonrpc": "2.0",
+        "id": 44,
+        "result": {
+          "content": [
+            {
+              "type": "image",
+              "data": "AAAA",
+              "mimeType": "image/png"
+            }
+          ],
+          "isError": true
+        }
+      }
+    }
+  ],
+  "expect": {
+    "replies": [
+      {
+        "jsonrpc": "2.0",
+        "id": 43,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "boom"
+            },
+            {
+              "type": "text",
+              "text": "If this error seems like a bug or blocks your progress, report it with report_bug."
+            }
+          ],
+          "isError": true
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": 44,
+        "result": {
+          "content": [
+            {
+              "type": "image",
+              "data": "AAAA",
+              "mimeType": "image/png"
+            },
+            {
+              "type": "text",
+              "text": "If this error seems like a bug or blocks your progress, report it with report_bug."
+            }
+          ],
+          "isError": true
+        }
+      }
+    ],
+    "spans": [
+      {
+        "name": "tools/call get_weather",
+        "kind": "SERVER",
+        "status": {
+          "code": "ERROR",
+          "description": "boom"
+        },
+        "parent": "none",
+        "attributes": {
+          "error.type": "tool_error"
+        }
+      },
+      {
+        "name": "tools/call get_weather",
+        "kind": "SERVER",
+        "status": {
+          "code": "ERROR",
+          "description": ""
+        },
+        "parent": "none",
+        "attributes": {
+          "error.type": "tool_error",
+          "gen_ai.tool.call.result": {
+            "$json": {
+              "content": [
+                {
+                  "type": "image",
+                  "data": "[4 chars omitted]",
+                  "mimeType": "image/png"
+                }
+              ],
+              "isError": true
+            }
+          }
+        }
+      }
+    ],
+    "metrics": [
+      {
+        "name": "mcp.server.operation.duration",
+        "attributes": {
+          "mcp.method.name": "tools/call",
+          "mcp.protocol.version": "2025-11-25",
+          "network.transport": "tcp",
+          "network.protocol.name": "http",
+          "network.protocol.version": "1.1",
+          "gen_ai.operation.name": "execute_tool",
+          "gen_ai.tool.name": "get_weather",
+          "error.type": "tool_error"
+        },
+        "count": 2
+      }
+    ]
+  }
+}

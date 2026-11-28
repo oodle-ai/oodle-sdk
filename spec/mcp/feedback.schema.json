@@ -21,7 +21,7 @@
       "description": "Default when unknown: other."
     },
     "Tools": {
-      "description": "What the server sends in tools/list for the two tools. The SDK appends both to every listing, after any filter the server applies. The description templates take {team}, default 'the maintainers of this server'. A server may give its own description text for each tool. No property has a title: titles cost tokens on every listing.",
+      "description": "What the server sends in tools/list for the two tools. The SDK appends both to every listing, after any filter the server applies. The description templates take {team}, default 'the maintainers of this server'. A server can give its own description text for each tool. No property has a title: titles cost tokens on every listing.",
       "type": "object",
       "properties": {
         "report_bug": {
@@ -50,7 +50,7 @@
       "description": "The exact inputSchema sent in tools/list for report_bug. Every field is a plain string with no length limit.",
       "type": "object",
       "properties": {
-        "tool_name": { "type": "string", "description": "Exact name of the tool, or 'none'." },
+        "tool_name": { "type": "string", "description": "Exact name of the tool, or 'none'.", "$comment": "The value 'none' (any case) and an empty string count as no tool: the report has no gen_ai.feedback.tool.name, the hook gets no tool_name, and the counter has no tool name." },
         "summary": { "type": "string", "description": "The bug in one sentence." },
         "goal": { "type": "string", "description": "What the user asked you to do, and the step you were on." },
         "actual": { "type": "string", "description": "What happened. Copy error text exactly." },
@@ -115,7 +115,7 @@
         "intent": { "type": "string", "description": "The goal argument: what the user asked for and the step the agent was on." },
         "actual": { "type": "string", "description": "Bug only." },
         "expected": { "type": "string", "description": "Bug only." },
-        "arguments": { "type": "string", "description": "Bug only." },
+        "arguments": { "type": "string", "description": "Bug only. When the agent's text parses as JSON, the redaction rules of spec/mcp/attributes.md section 6 run on it and the result is serialized again, compact. Text that does not parse stays as sent." },
         "proposal": { "type": "string", "description": "Feature only." },
         "workaround": { "type": "string" },
         "model": { "type": "string" },

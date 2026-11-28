@@ -10,13 +10,17 @@ their `rules` list.
 Each outgoing request and notification gets the context of the client span in
 `params._meta`. The **configured global propagator** writes it, so with the
 default W3C propagators the keys are `traceparent`, `tracestate` and
-`baggage`, unprefixed (SEP-414). Keys that the caller already put in `_meta`
-stay; the SDK adds keys and never overwrites one.
+`baggage`, unprefixed (SEP-414). The SDK **overwrites** the keys that the
+configured propagator owns (its `fields`), because a stale `traceparent` that
+the caller copied from another message would make the server span a child of
+the wrong span and break the trace in silence. Every other key the caller put
+in `_meta` stays.
 
-*Test:* send a `tools/call` with `_meta: {"x-app": "kept"}` under a recording
-parent span; the message on the wire has `traceparent` equal to the client
-span's context, `x-app` is still `kept`, and when the caller set baggage,
-`baggage` is present too. With a non-default global propagator (a test
+*Test:* send a `tools/call` with `_meta: {"x-app": "kept", "traceparent":
+<stale>}` under a recording parent span; the message on the wire has
+`traceparent` equal to the client span's context (the stale value is gone),
+`x-app` is still `kept`, and when the caller set baggage, `baggage` is present
+too. With a non-default global propagator (a test
 propagator that writes key `tp`), the key `tp` appears and `traceparent` does
 not.
 
@@ -115,11 +119,15 @@ directions.
 
 ## Fixture coverage
 
+The validator derives this table from the `rules` list of each fixture and
+fails when the two differ, and when a rule has neither a fixture nor a live
+test.
+
 | Rule | Fixtures | Also needs a live test |
 | --- | --- | --- |
 | P1 | `client_tools_call_injects_meta` | custom propagator |
-| P2 | `propagation_meta_wins_over_http_and_links_it` | |
-| P3 | | yes: stateful session task |
+| P2 | `propagation_http_header_wins_over_ambient`, `propagation_meta_wins_over_http_and_links_it`, `tools_call_records_arguments_result_and_intent` | |
+| P3 | `propagation_each_request_has_its_own_http_parent` | yes: stateful session task |
 | P4 | | yes: threads, HTTP client instrumentation |
 | P5 | | yes: concurrency |
 | P6 | `propagation_invalid_traceparent_falls_back`, `propagation_unsampled_parent_is_not_exported` | |

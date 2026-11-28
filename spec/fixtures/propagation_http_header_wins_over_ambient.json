@@ -1,0 +1,73 @@
+{
+  "$schema": "./fixture.schema.json",
+  "name": "propagation_http_header_wins_over_ambient",
+  "rules": [
+    "P2"
+  ],
+  "description": "P2 (b): without _meta, the parent is the context in the HTTP headers of the request that carried the message, not the ambient context. There is no link.",
+  "side": "server",
+  "transport": {
+    "kind": "streamable_http",
+    "http": {
+      "headers": {
+        "mcp-protocol-version": "2025-11-25",
+        "traceparent": "00-7d1c3e0a9b4f4d2e8a6c5b7e9f0a1b2c-1a2b3c4d5e6f7081-01"
+      },
+      "http_version": "1.1"
+    }
+  },
+  "config": {
+    "intent": false,
+    "feedback": false
+  },
+  "server": {
+    "tools": []
+  },
+  "ambient": {
+    "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+  },
+  "exchange": [
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 35,
+        "method": "tools/list"
+      },
+      "reply": {
+        "jsonrpc": "2.0",
+        "id": 35,
+        "result": {
+          "tools": []
+        }
+      }
+    }
+  ],
+  "expect": {
+    "spans": [
+      {
+        "name": "tools/list",
+        "kind": "SERVER",
+        "status": {
+          "code": "UNSET"
+        },
+        "parent": "http",
+        "trace_id": "7d1c3e0a9b4f4d2e8a6c5b7e9f0a1b2c",
+        "links": [],
+        "attributes": {}
+      }
+    ],
+    "metrics": [
+      {
+        "name": "mcp.server.operation.duration",
+        "attributes": {
+          "mcp.method.name": "tools/list",
+          "mcp.protocol.version": "2025-11-25",
+          "network.transport": "tcp",
+          "network.protocol.name": "http",
+          "network.protocol.version": "1.1"
+        },
+        "count": 1
+      }
+    ]
+  }
+}

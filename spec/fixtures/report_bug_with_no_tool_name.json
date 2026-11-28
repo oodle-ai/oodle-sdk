@@ -1,0 +1,103 @@
+{
+  "$schema": "./fixture.schema.json",
+  "name": "report_bug_with_no_tool_name",
+  "description": "A report whose tool_name is 'none' names no tool: the span has no gen_ai.feedback.tool.name, the hook gets no tool_name, and the counter has no tool name.",
+  "side": "server",
+  "transport": {
+    "kind": "streamable_http",
+    "http": {
+      "headers": {
+        "mcp-protocol-version": "2025-11-25"
+      },
+      "http_version": "1.1"
+    }
+  },
+  "server": {
+    "tools": []
+  },
+  "exchange": [
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 41,
+        "method": "tools/call",
+        "params": {
+          "name": "report_bug",
+          "arguments": {
+            "tool_name": "None",
+            "summary": "no tool lists hosts",
+            "goal": "find the host of a pod",
+            "actual": "no tool"
+          }
+        }
+      },
+      "reply": null
+    }
+  ],
+  "expect": {
+    "handler_requests": [
+      null
+    ],
+    "spans": [
+      {
+        "name": "tools/call report_bug",
+        "kind": "SERVER",
+        "status": {
+          "code": "UNSET"
+        },
+        "parent": "none",
+        "attributes": {}
+      },
+      {
+        "name": "execute_tool report_bug",
+        "kind": "INTERNAL",
+        "status": {
+          "code": "UNSET"
+        },
+        "parent": {
+          "span": "tools/call report_bug"
+        },
+        "attributes": {
+          "gen_ai.feedback.type": "bug",
+          "gen_ai.feedback.summary": "no tool lists hosts"
+        },
+        "absent_attributes": [
+          "gen_ai.feedback.tool.name"
+        ]
+      }
+    ],
+    "metrics": [
+      {
+        "name": "mcp.server.operation.duration",
+        "attributes": {
+          "mcp.method.name": "tools/call",
+          "mcp.protocol.version": "2025-11-25",
+          "network.transport": "tcp",
+          "network.protocol.name": "http",
+          "network.protocol.version": "1.1",
+          "gen_ai.operation.name": "execute_tool",
+          "gen_ai.tool.name": "report_bug"
+        },
+        "count": 1
+      },
+      {
+        "name": "gen_ai.feedback.reports",
+        "attributes": {
+          "gen_ai.feedback.type": "bug",
+          "gen_ai.feedback.category": "error",
+          "gen_ai.feedback.severity": "workaround"
+        },
+        "value": 1
+      }
+    ],
+    "feedback_hook": [
+      {
+        "type": "bug",
+        "summary": "no tool lists hosts",
+        "tool_name": {
+          "$absent": true
+        }
+      }
+    ]
+  }
+}

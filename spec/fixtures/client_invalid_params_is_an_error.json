@@ -1,0 +1,79 @@
+{
+  "$schema": "./fixture.schema.json",
+  "name": "client_invalid_params_is_an_error",
+  "description": "On the client side every JSON-RPC error code is an error, also -32602. The span has status ERROR with the error message, error.type and rpc.status_code equal to the code, and the metric carries both.",
+  "side": "client",
+  "transport": {
+    "kind": "streamable_http",
+    "http": {
+      "url": "http://localhost:8000/mcp",
+      "headers": {}
+    }
+  },
+  "exchange": [
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 4,
+        "method": "tools/call",
+        "params": {
+          "name": "get_weather",
+          "arguments": {}
+        }
+      },
+      "reply": {
+        "jsonrpc": "2.0",
+        "id": 4,
+        "error": {
+          "code": -32602,
+          "message": "Invalid params"
+        }
+      }
+    }
+  ],
+  "expect": {
+    "replies": [
+      {
+        "jsonrpc": "2.0",
+        "id": 4,
+        "error": {
+          "code": -32602,
+          "message": "Invalid params"
+        }
+      }
+    ],
+    "spans": [
+      {
+        "name": "tools/call get_weather",
+        "kind": "CLIENT",
+        "status": {
+          "code": "ERROR",
+          "description": "Invalid params"
+        },
+        "parent": "none",
+        "attributes": {
+          "gen_ai.tool.name": "get_weather",
+          "error.type": "-32602",
+          "rpc.status_code": "-32602"
+        }
+      }
+    ],
+    "metrics": [
+      {
+        "name": "mcp.client.operation.duration",
+        "attributes": {
+          "mcp.method.name": "tools/call",
+          "gen_ai.operation.name": "execute_tool",
+          "gen_ai.tool.name": "get_weather",
+          "error.type": "-32602",
+          "rpc.status_code": "-32602",
+          "network.transport": "tcp",
+          "network.protocol.name": "http",
+          "server.address": "localhost",
+          "server.port": 8000
+        },
+        "count": 1
+      }
+    ]
+  }
+}

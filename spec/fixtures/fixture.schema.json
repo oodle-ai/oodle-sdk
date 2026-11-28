@@ -36,6 +36,7 @@
             },
             "http_version": { "enum": ["1.1", "2"] },
             "session_id": { "type": "string" },
+            "peer_address": { "type": "string", "description": "Server side: the address of the connection peer, when the transport gives it." },
             "url": { "type": "string", "description": "Client side: the server URL." }
           }
         }
@@ -48,6 +49,7 @@
         "capture_content": { "type": "boolean" },
         "max_content_chars": { "type": "integer", "minimum": 16 },
         "redact_keys": { "type": "array", "items": { "type": "string" } },
+        "keep_keys": { "type": "array", "items": { "type": "string" } },
         "trace_notifications": { "type": "boolean" },
         "augment_instructions": { "type": "boolean" },
         "attributes": {
@@ -143,8 +145,21 @@
         "properties": {
           "request": {
             "type": "object",
-            "description": "Server side: the message the client sent. Client side: the message the application asked to send. A JSON-RPC batch is an array of such items, one exchange entry each, in order.",
+            "description": "Server side: the message the client sent. Client side: the message the application asked to send. A JSON-RPC batch is an array of such items, one exchange entry each, in order, with the same `batch` id.",
             "required": ["jsonrpc", "method"]
+          },
+          "batch": {
+            "type": "string",
+            "description": "Items with the same id arrived in one JSON-RPC batch, so they share one HTTP request and one ambient context. Only protocol revisions up to 2025-03-26 send batches; 2025-06-18 removed them."
+          },
+          "http": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "Server side: HTTP facts of the request that carried this item, when they differ from transport.http. A header given here replaces the header of the same name.",
+            "properties": {
+              "headers": { "type": "object", "additionalProperties": { "type": "string" } },
+              "peer_address": { "type": "string" }
+            }
           },
           "reply": {
             "description": "Server side: what the library or handler answered for the rewritten request; null when nothing came back (a notification) or when the core answers itself (feedback tools). Client side: what the server answered. A transport failure on the client side is an object with 'transport_error': {'type': ..., 'message': ...} or 'http_status': n.",
@@ -181,7 +196,8 @@
             "additionalProperties": false,
             "properties": {
               "baggage": { "type": "object", "additionalProperties": { "type": "string" } },
-              "current_span": { "type": "string", "description": "The name of the expected span that is current in the handler." }
+              "current_span": { "type": "string", "description": "The name of the expected span that is current in the handler." },
+              "trace_id": { "description": "The trace id of the current span in the handler, as 32 hex characters or a matcher. Use it when the span is not exported (an unsampled parent)." }
             }
           }
         },
@@ -233,7 +249,7 @@
         },
         "parent": {
           "oneOf": [
-            { "enum": ["none", "ambient", "meta"] },
+            { "enum": ["none", "ambient", "http", "meta"] },
             {
               "type": "object",
               "required": ["span"],
@@ -245,7 +261,7 @@
         "trace_id": {},
         "links": {
           "type": "array",
-          "items": { "enum": ["ambient", "meta"] }
+          "items": { "enum": ["ambient", "http", "meta"] }
         },
         "attributes": { "type": "object" },
         "absent_attributes": { "type": "array", "items": { "type": "string" } },

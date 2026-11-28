@@ -3,17 +3,60 @@
   "name": "domain_attribute_never_overrides_semconv",
   "description": "A domain map that names a convention attribute the SDK sets does not change it: the SDK value stays, the other domain keys apply, a value of a non-attribute type is dropped, and one WARNING names the ignored key.",
   "side": "server",
-  "transport": { "kind": "streamable_http", "http": { "headers": { "mcp-protocol-version": "2025-11-25" }, "http_version": "1.1" } },
+  "transport": {
+    "kind": "streamable_http",
+    "http": {
+      "headers": {
+        "mcp-protocol-version": "2025-11-25"
+      },
+      "http_version": "1.1"
+    }
+  },
   "config": {
     "intent": false,
     "feedback": false,
-    "attributes": { "mcp.method.name": "spoofed", "gen_ai.tool.name": "spoofed", "example.tenant": "acme", "example.nested": { "not": "allowed" } }
+    "attributes": {
+      "mcp.method.name": "spoofed",
+      "gen_ai.tool.name": "spoofed",
+      "example.tenant": "acme",
+      "example.nested": {
+        "not": "allowed"
+      }
+    }
   },
-  "server": { "tools": [{ "name": "get_weather", "inputSchema": { "type": "object" } }] },
+  "server": {
+    "tools": [
+      {
+        "name": "get_weather",
+        "inputSchema": {
+          "type": "object"
+        }
+      }
+    ]
+  },
   "exchange": [
     {
-      "request": { "jsonrpc": "2.0", "id": 32, "method": "tools/call", "params": { "name": "get_weather", "arguments": {} } },
-      "reply": { "jsonrpc": "2.0", "id": 32, "result": { "content": [{ "type": "text", "text": "Sunny" }] } }
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 32,
+        "method": "tools/call",
+        "params": {
+          "name": "get_weather",
+          "arguments": {}
+        }
+      },
+      "reply": {
+        "jsonrpc": "2.0",
+        "id": 32,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Sunny"
+            }
+          ]
+        }
+      }
     }
   ],
   "expect": {
@@ -21,19 +64,59 @@
       {
         "name": "tools/call get_weather",
         "kind": "SERVER",
-        "status": { "code": "UNSET" },
+        "status": {
+          "code": "UNSET"
+        },
         "parent": "none",
-        "attributes": { "mcp.method.name": "tools/call", "gen_ai.tool.name": "get_weather", "example.tenant": "acme" },
-        "absent_attributes": ["example.nested"]
+        "attributes": {
+          "mcp.method.name": "tools/call",
+          "gen_ai.tool.name": "get_weather",
+          "example.tenant": "acme"
+        },
+        "absent_attributes": [
+          "example.nested"
+        ]
       }
     ],
     "metrics": [
-      { "name": "mcp.server.operation.duration", "attributes": { "mcp.method.name": "tools/call", "gen_ai.tool.name": "get_weather", "mcp.protocol.version": "2025-11-25", "network.transport": "tcp" }, "count": 1 }
+      {
+        "name": "mcp.server.operation.duration",
+        "attributes": {
+          "mcp.method.name": "tools/call",
+          "gen_ai.tool.name": "get_weather",
+          "mcp.protocol.version": "2025-11-25",
+          "network.transport": "tcp",
+          "gen_ai.operation.name": "execute_tool",
+          "network.protocol.name": "http",
+          "network.protocol.version": "1.1"
+        },
+        "count": 1
+      }
     ],
     "log": [
-      { "logger": "oodle_sdk.mcp", "level": "WARNING", "contains": ["domain attribute ignored", "mcp.method.name"] },
-      { "logger": "oodle_sdk.mcp", "level": "WARNING", "contains": ["domain attribute ignored", "gen_ai.tool.name"] },
-      { "logger": "oodle_sdk.mcp", "level": "WARNING", "contains": ["example.nested"] }
+      {
+        "logger": "oodle_sdk.mcp",
+        "level": "WARNING",
+        "contains": [
+          "domain attribute ignored",
+          "mcp.method.name"
+        ]
+      },
+      {
+        "logger": "oodle_sdk.mcp",
+        "level": "WARNING",
+        "contains": [
+          "domain attribute ignored",
+          "gen_ai.tool.name"
+        ]
+      },
+      {
+        "logger": "oodle_sdk.mcp",
+        "level": "WARNING",
+        "contains": [
+          "example.nested"
+        ]
+      }
     ]
   }
 }

@@ -126,7 +126,10 @@
           "gen_ai.tool.name": "get_weather",
           "error.type": "tool_error",
           "mcp.protocol.version": "2025-11-25",
-          "network.transport": "tcp"
+          "network.transport": "tcp",
+          "gen_ai.operation.name": "execute_tool",
+          "network.protocol.name": "http",
+          "network.protocol.version": "1.1"
         },
         "count": 1
       }

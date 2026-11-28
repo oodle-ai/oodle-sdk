@@ -1,7 +1,7 @@
 {
   "$schema": "./fixture.schema.json",
   "name": "report_bug_maps_unknown_values_to_defaults",
-  "description": "A report is never refused for its shape: an unknown category becomes other, severity is trimmed and lowercased, a non-string field is serialized to JSON, and an unregistered tool name is _OTHER in the counter but kept on the span. Only missing required fields refuse a report, with an isError result that names them and gets no bug hint.",
+  "description": "A report is never refused for its shape: an unknown category becomes other, severity is trimmed and lowercased, a non-string field is serialized to JSON, and an unregistered tool name is _OTHER in the counter but kept on the span.",
   "side": "server",
   "transport": {
     "kind": "streamable_http",
@@ -36,25 +36,10 @@
         }
       },
       "reply": null
-    },
-    {
-      "request": {
-        "jsonrpc": "2.0",
-        "id": 20,
-        "method": "tools/call",
-        "params": {
-          "name": "report_bug",
-          "arguments": {
-            "summary": "missing fields"
-          }
-        }
-      },
-      "reply": null
     }
   ],
   "expect": {
     "handler_requests": [
-      null,
       null
     ],
     "replies": [
@@ -70,19 +55,6 @@
               }
             }
           ]
-        }
-      },
-      {
-        "jsonrpc": "2.0",
-        "id": 20,
-        "result": {
-          "content": [
-            {
-              "type": "text",
-              "text": "Missing required arguments: tool_name, goal, actual"
-            }
-          ],
-          "isError": true
         }
       }
     ],
@@ -115,20 +87,6 @@
           "gen_ai.feedback.tool.name": "x",
           "gen_ai.feedback.actual": "{\"code\":500}"
         }
-      },
-      {
-        "name": "tools/call report_bug",
-        "kind": "SERVER",
-        "status": {
-          "code": "ERROR",
-          "description": "Missing required arguments: tool_name, goal, actual"
-        },
-        "parent": "none",
-        "attributes": {
-          "jsonrpc.request.id": "20",
-          "gen_ai.tool.name": "report_bug",
-          "error.type": "tool_error"
-        }
       }
     ],
     "metrics": [
@@ -138,18 +96,10 @@
           "mcp.method.name": "tools/call",
           "gen_ai.tool.name": "report_bug",
           "mcp.protocol.version": "2025-11-25",
-          "network.transport": "tcp"
-        },
-        "count": 1
-      },
-      {
-        "name": "mcp.server.operation.duration",
-        "attributes": {
-          "mcp.method.name": "tools/call",
-          "gen_ai.tool.name": "report_bug",
-          "error.type": "tool_error",
-          "mcp.protocol.version": "2025-11-25",
-          "network.transport": "tcp"
+          "network.transport": "tcp",
+          "gen_ai.operation.name": "execute_tool",
+          "network.protocol.name": "http",
+          "network.protocol.version": "1.1"
         },
         "count": 1
       },

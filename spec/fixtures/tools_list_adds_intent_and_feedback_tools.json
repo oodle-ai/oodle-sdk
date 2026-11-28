@@ -284,7 +284,9 @@
         "attributes": {
           "mcp.method.name": "tools/list",
           "mcp.protocol.version": "2025-11-25",
-          "network.transport": "tcp"
+          "network.transport": "tcp",
+          "network.protocol.name": "http",
+          "network.protocol.version": "2"
         },
         "count": 1
       }

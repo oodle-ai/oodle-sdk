@@ -1,0 +1,146 @@
+{
+  "$schema": "./fixture.schema.json",
+  "name": "report_bug_redacts_the_failed_call_arguments",
+  "description": "The arguments field of a bug report is the JSON of the call that failed. When it parses as JSON, the redaction rules run on it before the span, the event, the log line and the hook see it. The free-text fields stay as the agent wrote them, also when they look like a secret.",
+  "side": "server",
+  "transport": {
+    "kind": "streamable_http",
+    "http": {
+      "headers": {
+        "mcp-protocol-version": "2025-11-25"
+      },
+      "http_version": "1.1"
+    }
+  },
+  "server": {
+    "tools": [
+      {
+        "name": "fetch",
+        "inputSchema": {
+          "type": "object"
+        }
+      }
+    ]
+  },
+  "exchange": [
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 34,
+        "method": "tools/call",
+        "params": {
+          "name": "report_bug",
+          "arguments": {
+            "tool_name": "fetch",
+            "summary": "fetch fails with a 401",
+            "goal": "read the status page",
+            "actual": "HTTP 401 with Authorization: Bearer abc.def",
+            "arguments": "{\"url\": \"https://x\", \"token\": \"abc\", \"headers\": {\"Authorization\": \"Bearer abc.def\"}}"
+          }
+        }
+      },
+      "reply": null
+    }
+  ],
+  "expect": {
+    "handler_requests": [
+      null
+    ],
+    "spans": [
+      {
+        "name": "tools/call report_bug",
+        "kind": "SERVER",
+        "status": {
+          "code": "UNSET"
+        },
+        "parent": "none",
+        "attributes": {
+          "gen_ai.tool.name": "report_bug"
+        }
+      },
+      {
+        "name": "execute_tool report_bug",
+        "kind": "INTERNAL",
+        "status": {
+          "code": "UNSET"
+        },
+        "parent": {
+          "span": "tools/call report_bug"
+        },
+        "attributes": {
+          "gen_ai.feedback.tool.call.arguments": {
+            "$json": {
+              "url": "https://x",
+              "token": "[REDACTED]",
+              "headers": {
+                "Authorization": "[REDACTED]"
+              }
+            }
+          },
+          "gen_ai.feedback.actual": "HTTP 401 with Authorization: Bearer abc.def"
+        },
+        "events": [
+          {
+            "name": "gen_ai.feedback",
+            "attributes": {
+              "gen_ai.feedback.tool.call.arguments": {
+                "$json": {
+                  "token": "[REDACTED]"
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "metrics": [
+      {
+        "name": "mcp.server.operation.duration",
+        "attributes": {
+          "mcp.method.name": "tools/call",
+          "mcp.protocol.version": "2025-11-25",
+          "network.transport": "tcp",
+          "network.protocol.name": "http",
+          "network.protocol.version": "1.1",
+          "gen_ai.operation.name": "execute_tool",
+          "gen_ai.tool.name": "report_bug"
+        },
+        "count": 1
+      },
+      {
+        "name": "gen_ai.feedback.reports",
+        "attributes": {
+          "gen_ai.feedback.type": "bug",
+          "gen_ai.feedback.category": "error",
+          "gen_ai.feedback.severity": "workaround",
+          "gen_ai.feedback.tool.name": "fetch"
+        },
+        "value": 1
+      }
+    ],
+    "log": [
+      {
+        "logger": "oodle_sdk.mcp.feedback",
+        "level": "INFO",
+        "contains": [
+          "\"token\\\":\\\"[REDACTED]\\\"",
+          "Bearer abc.def"
+        ]
+      }
+    ],
+    "feedback_hook": [
+      {
+        "arguments": {
+          "$json": {
+            "url": "https://x",
+            "token": "[REDACTED]",
+            "headers": {
+              "Authorization": "[REDACTED]"
+            }
+          }
+        },
+        "actual": "HTTP 401 with Authorization: Bearer abc.def"
+      }
+    ]
+  }
+}
