@@ -1,0 +1,70 @@
+name: release python
+
+# Publishes `oodle-sdk` to PyPI when a tag `python-vX.Y.Z` is pushed. The
+# publish job uses PyPI trusted publishing (OpenID Connect): no API token is
+# stored in the repository. The `pypi` environment holds the approval gate;
+# a maintainer approves the deployment before anything leaves CI.
+
+on:
+  push:
+    tags: ["python-v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and check the distribution
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: python
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      # The tag names the version; the package must agree, or a wrong tag
+      # publishes the wrong version.
+      - name: Check that the tag matches the package version
+        run: |
+          tag="${GITHUB_REF_NAME#python-v}"
+          version="$(uv run --no-project python -c 'import tomllib; print(tomllib.load(open("pyproject.toml","rb"))["project"]["version"])')"
+          test "$tag" = "$version" || { echo "tag $tag != pyproject version $version"; exit 1; }
+      - run: uv sync --frozen
+      - run: uv run pytest -q
+      - run: uv build
+      - run: uvx twine check dist/*
+      # The wheel must carry the license files and the typing marker.
+      - run: |
+          uv run --no-project python - <<'EOF'
+          import glob, zipfile
+          wheel = glob.glob("dist/*.whl")[0]
+          names = zipfile.ZipFile(wheel).namelist()
+          for needed in ("oodle_sdk/py.typed", "LICENSE", "NOTICE"):
+              assert any(n.endswith(needed) for n in names), f"{needed} missing from {wheel}"
+          print("ok", wheel)
+          EOF
+      - uses: actions/upload-artifact@v4
+        with:
+          name: python-dist
+          path: python/dist/
+
+  publish:
+    name: Publish to PyPI
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/oodle-sdk/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: python-dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist/
+          print-hash: true

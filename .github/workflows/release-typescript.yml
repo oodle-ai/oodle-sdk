@@ -1,0 +1,75 @@
+name: release typescript
+
+# Publishes `@oodle-ai/sdk` to npm when a tag `typescript-vX.Y.Z` is pushed.
+# The publish job uses npm trusted publishing (OpenID Connect) and attaches
+# a provenance statement, so the package page shows the commit and the
+# workflow it was built from. No npm token is stored in the repository. The
+# `npm` environment holds the approval gate.
+
+on:
+  push:
+    tags: ["typescript-v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and check the package
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: typescript
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: typescript/package-lock.json
+      # The tag names the version; the package must agree, or a wrong tag
+      # publishes the wrong version.
+      - name: Check that the tag matches the package version
+        run: |
+          tag="${GITHUB_REF_NAME#typescript-v}"
+          version="$(node -p "require('./package.json').version")"
+          test "$tag" = "$version" || { echo "tag $tag != package.json version $version"; exit 1; }
+      - run: npm ci
+      - run: npm run lint && npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - run: npm run e2e
+      - run: npm pack
+      # The tarball must carry both module systems, their types and the
+      # license files.
+      - run: |
+          tar -tzf oodle-ai-sdk-*.tgz > files.txt
+          for needed in package/dist/mcp/index.js package/dist/mcp/index.cjs package/dist/mcp/index.d.ts package/dist/mcp/register.js package/LICENSE package/NOTICE; do
+            grep -qx "$needed" files.txt || { echo "$needed missing from the tarball"; exit 1; }
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: npm-package
+          path: typescript/oodle-ai-sdk-*.tgz
+
+  publish:
+    name: Publish to npm
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: npm
+      url: https://www.npmjs.com/package/@oodle-ai/sdk
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          registry-url: https://registry.npmjs.org
+      # Trusted publishing needs npm 11.5.1 or later; the npm bundled with
+      # Node may be older.
+      - run: npm install -g npm@latest
+      - uses: actions/download-artifact@v4
+        with:
+          name: npm-package
+      - run: npm publish oodle-ai-sdk-*.tgz --provenance --access public
