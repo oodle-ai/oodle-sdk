@@ -141,11 +141,14 @@ async def test_each_request_takes_its_own_http_parent(telemetry: Telemetry) -> N
             {"name": "add", "arguments": {"a": 3, "b": 4}},
             traceparent=f"00-{TRACE_B}-{SPAN_B}-01",
         )
-    assert (_text(first), _text(second)) == ("3", "7")
+        third = await client.post(
+            "tools/call", {"name": "add", "arguments": {"a": 5, "b": 6}}
+        )
+    assert (_text(first), _text(second), _text(third)) == ("3", "7", "11")
 
     startup = telemetry.spans_named("startup")[0]
     spans = telemetry.spans_named("tools/call add")
-    assert [s.kind.name for s in spans] == ["SERVER"] * 2
+    assert [s.kind.name for s in spans] == ["SERVER"] * 3
     by_args = {
         json.loads(str(dict(s.attributes or {})["gen_ai.tool.call.arguments"]))["a"]: s
         for s in spans
@@ -158,6 +161,11 @@ async def test_each_request_takes_its_own_http_parent(telemetry: Telemetry) -> N
         assert not span.links
         # The header won over the context the session task was started in.
         assert span.context.trace_id != startup.context.trace_id
+    # With neither a header nor _meta, the request is a new root: the
+    # context the session task was started in is stale on every request.
+    plain = by_args[5]
+    assert plain.parent is None, plain.parent
+    assert plain.context.trace_id != startup.context.trace_id
 
 
 async def test_http_facts_reach_the_span(telemetry: Telemetry) -> None:

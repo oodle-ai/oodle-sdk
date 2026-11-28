@@ -619,8 +619,14 @@ class ServerCore(_CoreBase):
         When _meta is the parent, the span links the transport context: the
         MCP trace and the HTTP trace are different traces, and the link is
         the way back.
+
+        On a stateful HTTP session the ambient context is not used at all:
+        the session runs in a task that the first request started, so the
+        ambient context there is the span of that first request, and every
+        later message would hang under it.
         """
-        ambient = otel_context.get_current()
+        stateful_http = transport.is_http and bool(transport.session.session_id)
+        ambient = Context() if stateful_http else otel_context.get_current()
         http_ctx: Context | None = None
         if transport.http and transport.http.headers:
             candidate = propagate.extract(dict(transport.http.headers))
