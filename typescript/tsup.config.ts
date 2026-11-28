@@ -8,6 +8,7 @@ export default defineConfig({
   entry: {
     index: "src/index.ts",
     "mcp/index": "src/mcp/index.ts",
+    "mcp/register": "src/mcp/register.ts",
   },
   format: ["esm", "cjs"],
   dts: true,
@@ -15,5 +16,13 @@ export default defineConfig({
   clean: true,
   target: "node22",
   platform: "node",
-  external: ["@opentelemetry/api"],
+  // The register entry resolves the loader hook from its own location.
+  shims: true,
+  external: [
+    "@opentelemetry/api",
+    "@opentelemetry/instrumentation",
+    "require-in-the-middle",
+    // The register entry loads the module through the package self-reference.
+    /^@oodle-ai\/sdk/,
+  ],
 });

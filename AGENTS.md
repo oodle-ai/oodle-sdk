@@ -51,6 +51,20 @@ agent observability comes later as a sibling module in the same packages.
   fresh install.
 - The log lines go through `src/core/logging.ts` (`setLogSink`); the
   logger names are part of the fixture contract.
+- `@modelcontextprotocol/sdk` 1.x has no package root export. The shared
+  `require` hook of `@opentelemetry/instrumentation` resolves the root and
+  skips every file of the package, so `OodleMcpInstrumentation.enable()`
+  installs its own `require-in-the-middle` hook named after the two files
+  (`.../dist/cjs/server`, no extension, no final `index`). The ESM loader
+  hook names files with the full path (`.../dist/esm/server/index.js`).
+- `@oodle-ai/sdk/mcp/register` registers the ESM loader hook itself and
+  imports the module through the package self-reference, so the entry does
+  not bundle a second copy. The registries of the hooks live on
+  `globalThis` under `Symbol.for` keys: the ESM and the CommonJS build may
+  both load in one process and must share them.
+- `npm run e2e` runs the zero-code mode on the built package under plain
+  Node, once with `require` and once with `--import`; vitest loads modules
+  itself, so it cannot cover those paths.
 
 ## Public repository
 

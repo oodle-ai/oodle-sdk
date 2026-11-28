@@ -18,7 +18,10 @@
     "skipLibCheck": true,
     "declaration": true,
     "noEmit": true,
-    "resolveJsonModule": true
+    "resolveJsonModule": true,
+    "paths": {
+      "@oodle-ai/sdk/mcp": ["./src/mcp/index.ts"]
+    }
   },
   "include": ["src", "test", "tsup.config.ts", "vitest.config.ts"]
 }

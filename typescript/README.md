@@ -3,9 +3,45 @@
 OpenTelemetry instrumentation for MCP servers and clients, with agent intent
 and agent feedback. The contract is in [`../spec/`](../spec/).
 
-> **Status: in development.** Not on npm yet. This package holds the pure
-> core of the MCP module and the golden-fixture harness; the hooks for the
-> MCP libraries follow.
+> **Status: in development.** Not on npm yet.
+
+## Use
+
+One server, by hand:
+
+```ts
+import { instrumentMcpServer } from "@oodle-ai/sdk/mcp";
+
+const server = new McpServer({ name: "weather", version: "1.0.0" });
+instrumentMcpServer(server, { feedback: { team: "the weather team" } });
+```
+
+`instrumentMcpServer` takes a `McpServer` or a low-level `Server` of
+`@modelcontextprotocol/sdk` 1.x or `@modelcontextprotocol/server` 2.x;
+`instrumentMcpClient(client, config, { serverUrl })` takes a `Client`. Both
+use the global tracer and meter providers, or the providers given in the
+third argument.
+
+Every server and client in the process, with the OpenTelemetry Node SDK:
+
+```ts
+import { NodeSDK } from "@opentelemetry/sdk-node";
+import { OodleMcpInstrumentation } from "@oodle-ai/sdk/mcp";
+
+new NodeSDK({ instrumentations: [new OodleMcpInstrumentation()] }).start();
+```
+
+or without a code change:
+`node --import @oodle-ai/sdk/mcp/register server.mjs` (also `-r` for a
+CommonJS host). The register entry installs the ESM loader hook of
+`@opentelemetry/instrumentation` itself. The instrumentation patches the
+libraries as they load, so it must be registered before the first `import`
+of an MCP library.
+
+Each request gives one SERVER span on the server and one CLIENT span on the
+client, joined through `params._meta`. The handler runs in the context of
+the server span, so the spans it starts, also after an `await`, are its
+children.
 
 ## The core
 

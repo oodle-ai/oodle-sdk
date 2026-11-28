@@ -35,7 +35,7 @@ jobs:
       - run: npm run typecheck
 
   test:
-    name: Fixtures (node ${{ matrix.node }})
+    name: Fixtures and live (node ${{ matrix.node }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -69,4 +69,6 @@ jobs:
       # resolves the package through its own name (a self-reference).
       - run: node --input-type=module -e "import { ServerCore } from '@oodle-ai/sdk/mcp'; if (typeof ServerCore !== 'function') process.exit(1)"
       - run: node -e "const { ServerCore } = require('./dist/mcp/index.cjs'); if (typeof ServerCore !== 'function') process.exit(1)"
+      # Zero-code mode through the CommonJS loader, on the built package.
+      - run: npm run e2e
       - run: npm pack --dry-run

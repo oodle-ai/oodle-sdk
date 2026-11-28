@@ -2,7 +2,10 @@
 /**
  * MCP observability: traces, metrics, agent intent and agent feedback.
  *
- * The pure core (`ServerCore`, `ClientCore`) is what the library hooks feed.
+ * `instrumentMcpServer(server)` traces one server, `instrumentMcpClient(client)`
+ * one client, and `OodleMcpInstrumentation` every server and client of the
+ * process. The pure core (`ServerCore`, `ClientCore`) is what the library
+ * hooks feed.
  */
 
 export {
@@ -28,6 +31,19 @@ export {
   ToolRun,
 } from "./core.js";
 export { FeedbackReport, Refusal } from "./feedback.js";
+export {
+  type InstrumentClientOptions,
+  type InstrumentOptions,
+  instrumentMcpClient,
+  instrumentMcpServer,
+  uninstrumentMcp,
+} from "./instrument.js";
+export {
+  INSTRUMENTATION_NAME,
+  LOWEST_SDK_V1,
+  type McpInstrumentationConfig,
+  OodleMcpInstrumentation,
+} from "./instrumentation.js";
 export {
   HttpInfo,
   type HttpInfoInit,

@@ -21,3 +21,11 @@ own version; a line names the package it affects.
   configuration, content redaction and limits, domain attributes, intent,
   feedback and metrics, and the golden-fixture harness that runs every
   fixture in `spec/fixtures`. The package needs Node 22.15 or later.
+- typescript: the library hooks: `instrumentMcpServer(server)`,
+  `instrumentMcpClient(client)` and `OodleMcpInstrumentation` (an
+  `InstrumentationBase`, also as `@oodle-ai/sdk/mcp/register` for `-r` and
+  `--import`, which installs the ESM loader hook itself) for
+  `@modelcontextprotocol/sdk` 1.13 and later and
+  `@modelcontextprotocol/server` and `client` 2.x, with one SERVER span per
+  request and one CLIENT span per call, the session duration metrics, and
+  live tests over the in-memory transport pair of each library.
