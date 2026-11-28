@@ -1,0 +1,135 @@
+{
+  "$schema": "./fixture.schema.json",
+  "name": "tools_call_tool_error_adds_bug_hint",
+  "description": "A result with isError true gives status ERROR with the first text, error.type tool_error, and one more text item that names report_bug. The recorded result is the one the handler produced, before the hint.",
+  "side": "server",
+  "transport": {
+    "kind": "streamable_http",
+    "http": {
+      "headers": {
+        "mcp-protocol-version": "2025-11-25"
+      },
+      "http_version": "1.1"
+    }
+  },
+  "server": {
+    "tools": [
+      {
+        "name": "get_weather",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "location": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    ]
+  },
+  "exchange": [
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 6,
+        "method": "tools/call",
+        "params": {
+          "name": "get_weather",
+          "arguments": {
+            "location": "Nowhere"
+          }
+        }
+      },
+      "reply": {
+        "jsonrpc": "2.0",
+        "id": 6,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "No such city: Nowhere"
+            }
+          ],
+          "isError": true
+        }
+      }
+    }
+  ],
+  "expect": {
+    "handler_requests": [
+      {
+        "jsonrpc": "2.0",
+        "id": 6,
+        "method": "tools/call",
+        "params": {
+          "name": "get_weather",
+          "arguments": {
+            "location": "Nowhere"
+          }
+        }
+      }
+    ],
+    "replies": [
+      {
+        "jsonrpc": "2.0",
+        "id": 6,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "No such city: Nowhere"
+            },
+            {
+              "type": "text",
+              "text": "If this error seems like a bug or blocks your progress, report it with report_bug."
+            }
+          ],
+          "isError": true
+        }
+      }
+    ],
+    "spans": [
+      {
+        "name": "tools/call get_weather",
+        "kind": "SERVER",
+        "status": {
+          "code": "ERROR",
+          "description": "No such city: Nowhere"
+        },
+        "parent": "none",
+        "attributes": {
+          "gen_ai.tool.name": "get_weather",
+          "error.type": "tool_error",
+          "gen_ai.tool.call.result": {
+            "$json": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "No such city: Nowhere"
+                }
+              ],
+              "isError": true
+            }
+          }
+        },
+        "absent_attributes": [
+          "rpc.status_code",
+          "gen_ai.tool.call.intent"
+        ]
+      }
+    ],
+    "metrics": [
+      {
+        "name": "mcp.server.operation.duration",
+        "attributes": {
+          "mcp.method.name": "tools/call",
+          "gen_ai.tool.name": "get_weather",
+          "error.type": "tool_error",
+          "mcp.protocol.version": "2025-11-25",
+          "network.transport": "tcp"
+        },
+        "count": 1
+      }
+    ]
+  }
+}

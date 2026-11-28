@@ -1,0 +1,96 @@
+{
+  "$schema": "./fixture.schema.json",
+  "name": "tools_call_invalid_params_is_not_a_server_error",
+  "description": "A JSON-RPC error with code -32602 says the caller sent a bad request. The span keeps status UNSET and records rpc.status_code without error.type, and the metric carries rpc.status_code only.",
+  "side": "server",
+  "transport": {
+    "kind": "streamable_http",
+    "http": {
+      "headers": {
+        "mcp-protocol-version": "2025-11-25"
+      },
+      "http_version": "1.1"
+    }
+  },
+  "server": {
+    "tools": [
+      {
+        "name": "get_weather",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "location": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "location"
+          ]
+        }
+      }
+    ]
+  },
+  "exchange": [
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 8,
+        "method": "tools/call",
+        "params": {
+          "name": "get_weather",
+          "arguments": {}
+        }
+      },
+      "reply": {
+        "jsonrpc": "2.0",
+        "id": 8,
+        "error": {
+          "code": -32602,
+          "message": "Invalid params"
+        }
+      }
+    }
+  ],
+  "expect": {
+    "replies": [
+      {
+        "jsonrpc": "2.0",
+        "id": 8,
+        "error": {
+          "code": -32602,
+          "message": "Invalid params"
+        }
+      }
+    ],
+    "spans": [
+      {
+        "name": "tools/call get_weather",
+        "kind": "SERVER",
+        "status": {
+          "code": "UNSET"
+        },
+        "parent": "none",
+        "attributes": {
+          "gen_ai.tool.name": "get_weather",
+          "rpc.status_code": "-32602"
+        },
+        "absent_attributes": [
+          "error.type"
+        ]
+      }
+    ],
+    "metrics": [
+      {
+        "name": "mcp.server.operation.duration",
+        "attributes": {
+          "mcp.method.name": "tools/call",
+          "gen_ai.tool.name": "get_weather",
+          "rpc.status_code": "-32602",
+          "mcp.protocol.version": "2025-11-25",
+          "network.transport": "tcp"
+        },
+        "count": 1
+      }
+    ]
+  }
+}

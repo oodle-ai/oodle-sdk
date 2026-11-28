@@ -1,0 +1,109 @@
+{
+  "$schema": "./fixture.schema.json",
+  "name": "tools_call_content_capture_off",
+  "description": "With capture_content off, the span has no arguments and no result, but the intent is still removed from the arguments and still recorded: it is why the agent calls, not what it sends.",
+  "side": "server",
+  "transport": {
+    "kind": "streamable_http",
+    "http": {
+      "headers": {
+        "mcp-protocol-version": "2025-11-25"
+      },
+      "http_version": "1.1"
+    }
+  },
+  "config": {
+    "capture_content": false
+  },
+  "server": {
+    "tools": [
+      {
+        "name": "get_weather",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "location": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    ]
+  },
+  "exchange": [
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 10,
+        "method": "tools/call",
+        "params": {
+          "name": "get_weather",
+          "arguments": {
+            "location": "Paris",
+            "intent": "plan a trip"
+          }
+        }
+      },
+      "reply": {
+        "jsonrpc": "2.0",
+        "id": 10,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Sunny"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "expect": {
+    "handler_requests": [
+      {
+        "jsonrpc": "2.0",
+        "id": 10,
+        "method": "tools/call",
+        "params": {
+          "name": "get_weather",
+          "arguments": {
+            "location": "Paris",
+            "intent": {
+              "$absent": true
+            }
+          }
+        }
+      }
+    ],
+    "spans": [
+      {
+        "name": "tools/call get_weather",
+        "kind": "SERVER",
+        "status": {
+          "code": "UNSET"
+        },
+        "parent": "none",
+        "attributes": {
+          "gen_ai.tool.name": "get_weather",
+          "gen_ai.tool.call.intent": "plan a trip"
+        },
+        "absent_attributes": [
+          "gen_ai.tool.call.arguments",
+          "gen_ai.tool.call.result"
+        ]
+      }
+    ],
+    "metrics": [
+      {
+        "name": "mcp.server.operation.duration",
+        "attributes": {
+          "mcp.method.name": "tools/call",
+          "gen_ai.tool.name": "get_weather",
+          "mcp.protocol.version": "2025-11-25",
+          "network.transport": "tcp"
+        },
+        "count": 1
+      }
+    ]
+  }
+}

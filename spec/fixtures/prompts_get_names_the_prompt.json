@@ -1,0 +1,93 @@
+{
+  "$schema": "./fixture.schema.json",
+  "name": "prompts_get_names_the_prompt",
+  "description": "A prompts/get span is named after the prompt, records gen_ai.prompt.name and the prompt arguments as gen_ai.prompt.variables, and has no tool attributes.",
+  "side": "server",
+  "transport": {
+    "kind": "streamable_http",
+    "http": {
+      "headers": {
+        "mcp-protocol-version": "2025-11-25"
+      },
+      "http_version": "1.1"
+    }
+  },
+  "server": {
+    "tools": [],
+    "prompts": [
+      {
+        "name": "analyze-code"
+      }
+    ]
+  },
+  "exchange": [
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 14,
+        "method": "prompts/get",
+        "params": {
+          "name": "analyze-code",
+          "arguments": {
+            "language": "python"
+          }
+        }
+      },
+      "reply": {
+        "jsonrpc": "2.0",
+        "id": 14,
+        "result": {
+          "messages": [
+            {
+              "role": "user",
+              "content": {
+                "type": "text",
+                "text": "Analyze this python code"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "expect": {
+    "spans": [
+      {
+        "name": "prompts/get analyze-code",
+        "kind": "SERVER",
+        "status": {
+          "code": "UNSET"
+        },
+        "parent": "none",
+        "attributes": {
+          "mcp.method.name": "prompts/get",
+          "jsonrpc.request.id": "14",
+          "gen_ai.prompt.name": "analyze-code",
+          "gen_ai.prompt.variables": {
+            "$json": {
+              "language": "python"
+            }
+          }
+        },
+        "absent_attributes": [
+          "gen_ai.operation.name",
+          "gen_ai.tool.name",
+          "gen_ai.tool.call.arguments",
+          "gen_ai.tool.call.result"
+        ]
+      }
+    ],
+    "metrics": [
+      {
+        "name": "mcp.server.operation.duration",
+        "attributes": {
+          "mcp.method.name": "prompts/get",
+          "gen_ai.prompt.name": "analyze-code",
+          "mcp.protocol.version": "2025-11-25",
+          "network.transport": "tcp"
+        },
+        "count": 1
+      }
+    ]
+  }
+}

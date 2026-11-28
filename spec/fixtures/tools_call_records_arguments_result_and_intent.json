@@ -1,0 +1,174 @@
+{
+  "$schema": "./fixture.schema.json",
+  "name": "tools_call_records_arguments_result_and_intent",
+  "description": "A tools/call with an intent: the handler gets the arguments without it, the span records gen_ai.tool.call.intent, the arguments and the result as JSON strings, the parent is the _meta context with a link to the HTTP context and the duration is recorded.",
+  "rules": [
+    "P2"
+  ],
+  "side": "server",
+  "transport": {
+    "kind": "streamable_http",
+    "http": {
+      "headers": {
+        "user-agent": "claude-code/2.1.283 (sdk-cli)",
+        "mcp-protocol-version": "2025-11-25",
+        "x-forwarded-for": "203.0.113.7, 10.0.0.1"
+      },
+      "http_version": "1.1"
+    }
+  },
+  "server": {
+    "tools": [
+      {
+        "name": "get_weather",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "location": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "location"
+          ],
+          "additionalProperties": false
+        }
+      }
+    ]
+  },
+  "ambient": {
+    "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+  },
+  "exchange": [
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "method": "tools/call",
+        "params": {
+          "name": "get_weather",
+          "arguments": {
+            "location": "Paris",
+            "intent": "plan a trip"
+          },
+          "_meta": {
+            "traceparent": "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"
+          }
+        }
+      },
+      "reply": {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Sunny, 21C"
+            }
+          ],
+          "isError": false
+        }
+      }
+    }
+  ],
+  "expect": {
+    "handler_requests": [
+      {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "method": "tools/call",
+        "params": {
+          "name": "get_weather",
+          "arguments": {
+            "location": "Paris",
+            "intent": {
+              "$absent": true
+            }
+          }
+        }
+      }
+    ],
+    "handler_context": [
+      {
+        "current_span": "tools/call get_weather"
+      }
+    ],
+    "replies": [
+      {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Sunny, 21C"
+            }
+          ],
+          "isError": false
+        }
+      }
+    ],
+    "spans": [
+      {
+        "name": "tools/call get_weather",
+        "kind": "SERVER",
+        "status": {
+          "code": "UNSET"
+        },
+        "parent": "meta",
+        "trace_id": "0af7651916cd43dd8448eb211c80319c",
+        "links": [
+          "ambient"
+        ],
+        "attributes": {
+          "mcp.method.name": "tools/call",
+          "jsonrpc.request.id": "3",
+          "gen_ai.operation.name": "execute_tool",
+          "gen_ai.tool.name": "get_weather",
+          "gen_ai.tool.call.intent": "plan a trip",
+          "gen_ai.tool.call.arguments": {
+            "$json": {
+              "location": "Paris"
+            }
+          },
+          "gen_ai.tool.call.result": {
+            "$json": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Sunny, 21C"
+                }
+              ],
+              "isError": false
+            }
+          },
+          "mcp.protocol.version": "2025-11-25",
+          "mcp.client.name": "claude-code",
+          "mcp.client.version": "2.1.283",
+          "user_agent.original": "claude-code/2.1.283 (sdk-cli)",
+          "client.address": "203.0.113.7",
+          "network.transport": "tcp",
+          "network.protocol.name": "http",
+          "network.protocol.version": "1.1"
+        },
+        "absent_attributes": [
+          "error.type",
+          "rpc.status_code",
+          "mcp.session.id"
+        ]
+      }
+    ],
+    "metrics": [
+      {
+        "name": "mcp.server.operation.duration",
+        "attributes": {
+          "mcp.method.name": "tools/call",
+          "gen_ai.tool.name": "get_weather",
+          "mcp.protocol.version": "2025-11-25",
+          "network.transport": "tcp"
+        },
+        "count": 1
+      }
+    ]
+  }
+}

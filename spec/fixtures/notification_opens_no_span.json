@@ -1,0 +1,43 @@
+{
+  "$schema": "./fixture.schema.json",
+  "name": "notification_opens_no_span",
+  "description": "By default a notification is dispatched unchanged and gets no span and no metric point. There is nothing to reply.",
+  "side": "server",
+  "transport": {
+    "kind": "streamable_http",
+    "http": {
+      "headers": {
+        "mcp-protocol-version": "2025-11-25"
+      },
+      "http_version": "1.1"
+    }
+  },
+  "server": {
+    "tools": []
+  },
+  "exchange": [
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "method": "notifications/initialized"
+      },
+      "reply": null
+    }
+  ],
+  "expect": {
+    "handler_requests": [
+      {
+        "jsonrpc": "2.0",
+        "method": "notifications/initialized",
+        "id": {
+          "$absent": true
+        }
+      }
+    ],
+    "replies": [
+      null
+    ],
+    "spans": [],
+    "metrics": []
+  }
+}

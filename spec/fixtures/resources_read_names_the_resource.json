@@ -1,0 +1,135 @@
+{
+  "$schema": "./fixture.schema.json",
+  "name": "resources_read_names_the_resource",
+  "description": "A resources/read span keeps the bare method as its name, records mcp.resource.uri and the contents, and a -32002 Resource not found reply is not a server error.",
+  "side": "server",
+  "transport": {
+    "kind": "streamable_http",
+    "http": {
+      "headers": {
+        "mcp-protocol-version": "2025-11-25"
+      },
+      "http_version": "1.1"
+    }
+  },
+  "server": {
+    "tools": [],
+    "resources": [
+      {
+        "uri": "file:///docs/readme.md"
+      }
+    ]
+  },
+  "exchange": [
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 15,
+        "method": "resources/read",
+        "params": {
+          "uri": "file:///docs/readme.md"
+        }
+      },
+      "reply": {
+        "jsonrpc": "2.0",
+        "id": 15,
+        "result": {
+          "contents": [
+            {
+              "uri": "file:///docs/readme.md",
+              "mimeType": "text/markdown",
+              "text": "# Hi"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 16,
+        "method": "resources/read",
+        "params": {
+          "uri": "file:///none"
+        }
+      },
+      "reply": {
+        "jsonrpc": "2.0",
+        "id": 16,
+        "error": {
+          "code": -32002,
+          "message": "Resource not found"
+        }
+      }
+    }
+  ],
+  "expect": {
+    "spans": [
+      {
+        "name": "resources/read",
+        "kind": "SERVER",
+        "status": {
+          "code": "UNSET"
+        },
+        "parent": "none",
+        "attributes": {
+          "mcp.method.name": "resources/read",
+          "jsonrpc.request.id": "15",
+          "mcp.resource.uri": "file:///docs/readme.md",
+          "mcp.resource.contents": {
+            "$json": [
+              {
+                "uri": "file:///docs/readme.md",
+                "mimeType": "text/markdown",
+                "text": "# Hi"
+              }
+            ]
+          }
+        },
+        "absent_attributes": [
+          "error.type",
+          "rpc.status_code",
+          "gen_ai.operation.name"
+        ]
+      },
+      {
+        "name": "resources/read",
+        "kind": "SERVER",
+        "status": {
+          "code": "UNSET"
+        },
+        "parent": "none",
+        "attributes": {
+          "jsonrpc.request.id": "16",
+          "mcp.resource.uri": "file:///none",
+          "rpc.status_code": "-32002"
+        },
+        "absent_attributes": [
+          "error.type",
+          "mcp.resource.contents"
+        ]
+      }
+    ],
+    "metrics": [
+      {
+        "name": "mcp.server.operation.duration",
+        "attributes": {
+          "mcp.method.name": "resources/read",
+          "mcp.protocol.version": "2025-11-25",
+          "network.transport": "tcp"
+        },
+        "count": 1
+      },
+      {
+        "name": "mcp.server.operation.duration",
+        "attributes": {
+          "mcp.method.name": "resources/read",
+          "rpc.status_code": "-32002",
+          "mcp.protocol.version": "2025-11-25",
+          "network.transport": "tcp"
+        },
+        "count": 1
+      }
+    ]
+  }
+}

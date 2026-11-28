@@ -1,0 +1,101 @@
+{
+  "$schema": "./fixture.schema.json",
+  "name": "propagation_baggage_reaches_the_handler",
+  "description": "P7: baggage sent in _meta next to the traceparent is in the handler's context, and the server span is the current span there.",
+  "rules": [
+    "P7"
+  ],
+  "side": "server",
+  "transport": {
+    "kind": "streamable_http",
+    "http": {
+      "headers": {
+        "mcp-protocol-version": "2025-11-25"
+      },
+      "http_version": "1.1"
+    }
+  },
+  "config": {
+    "intent": false,
+    "feedback": false
+  },
+  "server": {
+    "tools": [
+      {
+        "name": "get_weather",
+        "inputSchema": {
+          "type": "object"
+        }
+      }
+    ]
+  },
+  "exchange": [
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 27,
+        "method": "tools/call",
+        "params": {
+          "name": "get_weather",
+          "arguments": {
+            "location": "Paris"
+          },
+          "_meta": {
+            "traceparent": "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01",
+            "baggage": "userId=alice,tenant=acme"
+          }
+        }
+      },
+      "reply": {
+        "jsonrpc": "2.0",
+        "id": 27,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Sunny"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "expect": {
+    "handler_context": [
+      {
+        "baggage": {
+          "userId": "alice",
+          "tenant": "acme"
+        },
+        "current_span": "tools/call get_weather"
+      }
+    ],
+    "spans": [
+      {
+        "name": "tools/call get_weather",
+        "kind": "SERVER",
+        "status": {
+          "code": "UNSET"
+        },
+        "parent": "meta",
+        "trace_id": "0af7651916cd43dd8448eb211c80319c",
+        "links": [],
+        "attributes": {
+          "gen_ai.tool.name": "get_weather"
+        }
+      }
+    ],
+    "metrics": [
+      {
+        "name": "mcp.server.operation.duration",
+        "attributes": {
+          "mcp.method.name": "tools/call",
+          "gen_ai.tool.name": "get_weather",
+          "mcp.protocol.version": "2025-11-25",
+          "network.transport": "tcp"
+        },
+        "count": 1
+      }
+    ]
+  }
+}

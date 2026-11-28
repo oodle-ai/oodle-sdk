@@ -1,0 +1,204 @@
+{
+  "$schema": "./fixture.schema.json",
+  "name": "tools_call_recovers_intent_from_json_argument",
+  "description": "With recover_from_json_args, an intent inside a JSON string argument is moved out and the argument is written back without it. A top-level intent wins, and then the JSON argument is kept as it is.",
+  "side": "server",
+  "transport": {
+    "kind": "streamable_http",
+    "http": {
+      "headers": {
+        "mcp-protocol-version": "2025-11-25"
+      },
+      "http_version": "1.1"
+    }
+  },
+  "config": {
+    "intent": {
+      "recover_from_json_args": [
+        "input_json",
+        "input"
+      ]
+    }
+  },
+  "server": {
+    "tools": [
+      {
+        "name": "run_query",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "input_json": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "input_json"
+          ]
+        }
+      }
+    ]
+  },
+  "exchange": [
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 4,
+        "method": "tools/call",
+        "params": {
+          "name": "run_query",
+          "arguments": {
+            "input_json": "{\"q\": \"up\", \"intent\": \"check the deploy\"}"
+          }
+        }
+      },
+      "reply": {
+        "jsonrpc": "2.0",
+        "id": 4,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "1"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 5,
+        "method": "tools/call",
+        "params": {
+          "name": "run_query",
+          "arguments": {
+            "intent": "outer",
+            "input_json": "{\"q\":\"up\",\"intent\":\"inner\"}"
+          }
+        }
+      },
+      "reply": {
+        "jsonrpc": "2.0",
+        "id": 5,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "1"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "expect": {
+    "handler_requests": [
+      {
+        "jsonrpc": "2.0",
+        "id": 4,
+        "method": "tools/call",
+        "params": {
+          "name": "run_query",
+          "arguments": {
+            "input_json": {
+              "$json": {
+                "q": "up"
+              }
+            },
+            "intent": {
+              "$absent": true
+            }
+          }
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": 5,
+        "method": "tools/call",
+        "params": {
+          "name": "run_query",
+          "arguments": {
+            "input_json": "{\"q\":\"up\",\"intent\":\"inner\"}",
+            "intent": {
+              "$absent": true
+            }
+          }
+        }
+      }
+    ],
+    "replies": [
+      {
+        "jsonrpc": "2.0",
+        "id": 4,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "1"
+            }
+          ]
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": 5,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "1"
+            }
+          ]
+        }
+      }
+    ],
+    "spans": [
+      {
+        "name": "tools/call run_query",
+        "kind": "SERVER",
+        "status": {
+          "code": "UNSET"
+        },
+        "parent": "none",
+        "attributes": {
+          "gen_ai.tool.name": "run_query",
+          "gen_ai.tool.call.intent": "check the deploy",
+          "gen_ai.tool.call.arguments": {
+            "$json": {
+              "input_json": "{\"q\":\"up\"}"
+            }
+          }
+        }
+      },
+      {
+        "name": "tools/call run_query",
+        "kind": "SERVER",
+        "status": {
+          "code": "UNSET"
+        },
+        "parent": "none",
+        "attributes": {
+          "gen_ai.tool.name": "run_query",
+          "gen_ai.tool.call.intent": "outer",
+          "gen_ai.tool.call.arguments": {
+            "$json": {
+              "input_json": "{\"q\":\"up\",\"intent\":\"inner\"}"
+            }
+          }
+        }
+      }
+    ],
+    "metrics": [
+      {
+        "name": "mcp.server.operation.duration",
+        "attributes": {
+          "mcp.method.name": "tools/call",
+          "gen_ai.tool.name": "run_query",
+          "mcp.protocol.version": "2025-11-25",
+          "network.transport": "tcp"
+        },
+        "count": 2
+      }
+    ]
+  }
+}

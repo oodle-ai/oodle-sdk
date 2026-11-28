@@ -1,0 +1,48 @@
+name: Bug report
+description: A span, metric, intent or feedback behaviour that does not match the spec
+labels: [bug]
+body:
+  - type: dropdown
+    id: package
+    attributes:
+      label: Package
+      options:
+        - python (oodle-sdk)
+        - typescript (@oodle-ai/sdk)
+        - spec
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: SDK version, MCP library and version, OpenTelemetry version, runtime version
+      placeholder: oodle-sdk 0.1.0, mcp 1.30.0, opentelemetry-api 1.39, Python 3.12
+    validations:
+      required: true
+  - type: dropdown
+    id: transport
+    attributes:
+      label: Transport
+      options:
+        - stdio
+        - streamable HTTP, stateless
+        - streamable HTTP, stateful
+        - other
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens
+      description: The span, metric point or tool reply you see. Remove secrets.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What the spec says
+      description: The rule or fixture in spec/ that this breaks, if you know it.
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      description: The shortest server and client that show it.

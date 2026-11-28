@@ -1,0 +1,60 @@
+{
+  "$schema": "./fixture.schema.json",
+  "name": "propagation_unsampled_parent_is_not_exported",
+  "description": "P6: an unsampled parent in _meta gives an unsampled span under a ParentBased sampler, so no span is exported, while the duration metric is still recorded.",
+  "rules": [
+    "P6"
+  ],
+  "side": "server",
+  "transport": {
+    "kind": "streamable_http",
+    "http": {
+      "headers": {
+        "mcp-protocol-version": "2025-11-25"
+      },
+      "http_version": "1.1"
+    }
+  },
+  "config": {
+    "intent": false,
+    "feedback": false
+  },
+  "server": {
+    "tools": []
+  },
+  "exchange": [
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 26,
+        "method": "tools/list",
+        "params": {
+          "_meta": {
+            "traceparent": "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-00"
+          }
+        }
+      },
+      "reply": {
+        "jsonrpc": "2.0",
+        "id": 26,
+        "result": {
+          "tools": []
+        }
+      }
+    }
+  ],
+  "expect": {
+    "spans": [],
+    "metrics": [
+      {
+        "name": "mcp.server.operation.duration",
+        "attributes": {
+          "mcp.method.name": "tools/list",
+          "mcp.protocol.version": "2025-11-25",
+          "network.transport": "tcp"
+        },
+        "count": 1
+      }
+    ]
+  }
+}

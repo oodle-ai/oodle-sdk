@@ -1,0 +1,7 @@
+# A maintainer reviews every change.
+*  @mgaurav
+
+# The contract needs a maintainer review in every case, also when a
+# language package changes it.
+/spec/         @mgaurav
+/docs/design/  @mgaurav

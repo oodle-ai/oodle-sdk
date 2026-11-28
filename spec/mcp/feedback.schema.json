@@ -1,0 +1,155 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/oodle-ai/oodle-sdk/spec/mcp/feedback.schema.json",
+  "title": "Oodle SDK MCP feedback",
+  "description": "The report_bug and request_feature tools as the server lists them, the report that the on_feedback hook and the log line carry, and the reply. Few fields are required: each required field is a reason for an agent not to report. An unknown category, kind or severity maps to a default, so a report is never refused for its shape.",
+  "$ref": "#/$defs/Report",
+  "$defs": {
+    "Severity": {
+      "type": "string",
+      "enum": ["blocked", "workaround", "minor"],
+      "description": "Default when unknown: workaround."
+    },
+    "BugCategory": {
+      "type": "string",
+      "enum": ["error", "wrong_result", "confusing_output", "bad_description", "slow", "other"],
+      "description": "Default when unknown: other."
+    },
+    "FeatureKind": {
+      "type": "string",
+      "enum": ["new_tool", "tool_change", "new_skill", "documentation", "other"],
+      "description": "Default when unknown: other."
+    },
+    "Tools": {
+      "description": "What the server sends in tools/list for the two tools. The SDK appends both to every listing, after any filter the server applies. The description templates take {team}, default 'the maintainers of this server'. A server may give its own description text for each tool. No property has a title: titles cost tokens on every listing.",
+      "type": "object",
+      "properties": {
+        "report_bug": {
+          "type": "object",
+          "properties": {
+            "name": { "const": "report_bug", "description": "Configurable; the default name." },
+            "description": {
+              "const": "Tell {team} about a bug in a tool: an error that you did not cause, a wrong or confusing result, or a description that made you call a tool incorrectly. Not for your own argument mistakes or for queries that found no data. One report for each bug. Returns at once."
+            },
+            "inputSchema": { "$ref": "#/$defs/ReportBugInput" }
+          }
+        },
+        "request_feature": {
+          "type": "object",
+          "properties": {
+            "name": { "const": "request_feature", "description": "Configurable; the default name." },
+            "description": {
+              "const": "Tell {team} what tool, skill or tool feature you needed: no tool could do a step, you combined many calls to get one answer, or a tool lacks a parameter or field. One request for each feature. Returns at once."
+            },
+            "inputSchema": { "$ref": "#/$defs/RequestFeatureInput" }
+          }
+        }
+      }
+    },
+    "ReportBugInput": {
+      "description": "The exact inputSchema sent in tools/list for report_bug. Every field is a plain string with no length limit.",
+      "type": "object",
+      "properties": {
+        "tool_name": { "type": "string", "description": "Exact name of the tool, or 'none'." },
+        "summary": { "type": "string", "description": "The bug in one sentence." },
+        "goal": { "type": "string", "description": "What the user asked you to do, and the step you were on." },
+        "actual": { "type": "string", "description": "What happened. Copy error text exactly." },
+        "expected": { "type": "string", "default": "", "description": "What you expected." },
+        "arguments": { "type": "string", "default": "", "description": "Exact JSON arguments of the call that failed." },
+        "workaround": { "type": "string", "default": "", "description": "What you did instead." },
+        "category": {
+          "type": "string",
+          "default": "error",
+          "description": "One of: error, wrong_result, confusing_output, bad_description (the tool text or schema made you call it incorrectly), slow, other."
+        },
+        "severity": {
+          "type": "string",
+          "default": "workaround",
+          "description": "blocked: you cannot finish the task. workaround: you found another way. minor: it only slowed you down."
+        },
+        "model": { "type": "string", "default": "", "description": "Your model name, if you know it." }
+      },
+      "required": ["tool_name", "summary", "goal", "actual"]
+    },
+    "RequestFeatureInput": {
+      "description": "The exact inputSchema sent in tools/list for request_feature.",
+      "type": "object",
+      "properties": {
+        "summary": { "type": "string", "description": "The feature in one sentence." },
+        "goal": { "type": "string", "description": "What the user asked you to do, and the step you were on." },
+        "proposal": { "type": "string", "description": "What would have helped. For a tool: name, inputs, output and an example call." },
+        "workaround": { "type": "string", "default": "", "description": "What you did instead, for example the calls you combined." },
+        "tool_name": { "type": "string", "default": "", "description": "Exact name of the tool to change, if any." },
+        "kind": {
+          "type": "string",
+          "default": "other",
+          "description": "One of: new_tool, tool_change (a new parameter, filter or output field), new_skill, documentation, other."
+        },
+        "severity": {
+          "type": "string",
+          "default": "workaround",
+          "description": "blocked: you cannot finish the task. workaround: you found another way. minor: it only slowed you down."
+        },
+        "model": { "type": "string", "default": "", "description": "Your model name, if you know it." }
+      },
+      "required": ["summary", "goal", "proposal"]
+    },
+    "Validation": {
+      "description": "How a call is accepted. A missing required field is the only refusal: the reply is a tools/call result with isError true and the text 'Missing required arguments: a, b' (the missing names in schema order). That result gets no bug hint: a hint to report a bug in the bug tool helps no one. Every other field is coerced: a non-string value is serialized to compact JSON; category, kind and severity are trimmed, lowercased and mapped to their default when not in the enum; unknown extra arguments are ignored.",
+      "type": "object"
+    },
+    "Report": {
+      "description": "What the on_feedback hook receives and what the log line holds. Empty fields are omitted. The span attributes for these fields are in spec/mcp/attributes.md, section 3 (type -> gen_ai.feedback.type, intent -> gen_ai.tool.call.intent, tool_name -> gen_ai.feedback.tool.name, arguments -> gen_ai.feedback.tool.call.arguments, client -> mcp.client.name, every other field -> gen_ai.feedback.<field>); the span keeps the full text. The log line, when log_reports is on (the default), is one compact JSON object (no whitespace between tokens) after 'MCP agent feedback: ' at level INFO on the logger oodle_sdk.mcp.feedback, with each text field cut to its limit (summary 500, tool_name 128, model 128, every other field 8000 characters) and the marker '... [cut from N chars]' appended when cut. The attributes map is not cut.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[0-9a-f]{32}$", "description": "UUID4 as 32 hex characters." },
+        "type": { "type": "string", "enum": ["bug", "feature_request"] },
+        "category": {
+          "type": "string",
+          "description": "The bug category, or the feature kind, after default mapping.",
+          "anyOf": [{ "$ref": "#/$defs/BugCategory" }, { "$ref": "#/$defs/FeatureKind" }]
+        },
+        "severity": { "$ref": "#/$defs/Severity" },
+        "tool_name": { "type": "string" },
+        "summary": { "type": "string" },
+        "intent": { "type": "string", "description": "The goal argument: what the user asked for and the step the agent was on." },
+        "actual": { "type": "string", "description": "Bug only." },
+        "expected": { "type": "string", "description": "Bug only." },
+        "arguments": { "type": "string", "description": "Bug only." },
+        "proposal": { "type": "string", "description": "Feature only." },
+        "workaround": { "type": "string" },
+        "model": { "type": "string" },
+        "client": { "type": "string", "description": "The mcp.client.name of the request, when known." },
+        "trace_id": { "type": "string", "pattern": "^[0-9a-f]{32}$|^$", "description": "The trace of the request, so the log line leads to the tool calls of the same prompt. Empty when the span is not sampled." },
+        "attributes": {
+          "type": "object",
+          "description": "The domain attributes of the request (spec/mcp/attributes.md, section 9). Present only when at least one is set.",
+          "additionalProperties": { "type": ["string", "number", "boolean", "array"] }
+        }
+      },
+      "required": ["id", "type", "category", "severity", "summary", "intent"],
+      "additionalProperties": false
+    },
+    "Reply": {
+      "description": "The tools/call result of an accepted report: one text content item that holds this object as compact JSON, no structuredContent. The message template takes {team}.",
+      "type": "object",
+      "properties": {
+        "report_id": { "type": "string", "pattern": "^[0-9a-f]{32}$" },
+        "message": {
+          "type": "string",
+          "const": "Thank you. Every report reaches {team}. Do not wait for a reply: continue the task."
+        }
+      },
+      "required": ["report_id", "message"]
+    },
+    "BugHint": {
+      "description": "With bug_hint on (the default when feedback is on), a tools/call result with isError true gets one more text content item, appended last, with this text. The tool name follows the configured report_bug name. A should_hint(result) hook lets a server add the hint to other results, for example a result whose text names a backend failure. A result that already contains the text is not changed.",
+      "type": "object",
+      "properties": {
+        "text": {
+          "const": "If this error seems like a bug or blocks your progress, report it with report_bug."
+        }
+      }
+    }
+  }
+}
