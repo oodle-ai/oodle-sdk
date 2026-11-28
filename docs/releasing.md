@@ -18,7 +18,8 @@ PyPI:
    `oodle-sdk`, workflow `release-python.yml`, environment `pypi`. The first
    publish creates the project and binds the publisher to it.
 2. In the repository settings, create the environment `pypi` with a
-   required reviewer. The publish job waits for the approval.
+   required reviewer, and limit its *Deployment branches and tags* to
+   `python-v*`. The publish job waits for the approval.
 
 npm:
 
@@ -28,9 +29,19 @@ npm:
    `oodle-sdk`, workflow `release-typescript.yml`, environment `npm`. A
    package that does not exist yet needs one first publish by hand
    (`npm publish --access public` from a checkout of the tag) before the
-   trusted publisher can be set; after that the workflow publishes.
+   trusted publisher can be set; after that the workflow publishes. That
+   first publish runs with a token on a developer machine and carries no
+   provenance: use a granular access token scoped to the one package, with
+   2FA on, created for that publish and revoked right after it.
 3. In the repository settings, create the environment `npm` with a
-   required reviewer.
+   required reviewer, and limit its *Deployment branches and tags* to
+   `typescript-v*`.
+4. Add a tag ruleset that lets only maintainers create `python-v*` and
+   `typescript-v*` tags. The approval gate protects the publish; the
+   ruleset keeps anyone with write access from starting a release build.
+5. The workflows pin every action to a commit and `.github/dependabot.yml`
+   proposes the updates; review those pull requests like code, because they
+   change what runs inside the publishing identity.
 
 ## Each release
 

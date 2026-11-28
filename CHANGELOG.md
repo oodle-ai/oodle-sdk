@@ -18,7 +18,8 @@ own version; a line names the package it affects.
 - docs: the design record `docs/design/mcp.md`.
 - ci: the release workflows (`release-python.yml`, `release-typescript.yml`)
   on tag push, with PyPI and npm trusted publishing behind an environment
-  approval, and `docs/releasing.md`.
+  approval, every action pinned to a commit and moved by Dependabot, and
+  `docs/releasing.md`.
 - python: the pure core of `oodle_sdk.mcp` (`ServerCore`, `ClientCore`, the
   `execute_tool` helper span), the constants module with the proposed names,
   configuration, content redaction and limits, domain attributes, intent,
