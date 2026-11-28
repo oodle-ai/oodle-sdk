@@ -51,3 +51,6 @@ own version; a line names the package it affects.
   `@modelcontextprotocol/server` and `client` 2.x, with one SERVER span per
   request and one CLIENT span per call, the session duration metrics, and
   live tests over the in-memory transport pair of each library.
+- typescript: a server behind a Node HTTP transport records `client.address`
+  from the socket's peer when no forwarding header names the client; the
+  library gives the handler the headers of a request, not its socket.

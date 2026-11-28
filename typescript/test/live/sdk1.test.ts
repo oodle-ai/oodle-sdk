@@ -5,6 +5,7 @@ import * as clientModule from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import * as serverModule from "@modelcontextprotocol/sdk/server/index.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import type { TracerProvider } from "@opentelemetry/api";
 import { z } from "zod";
@@ -48,6 +49,7 @@ const lib: LiveLib = {
     (client as clientModule.Client).callTool(params, undefined, { signal }),
   pair: () => InMemoryTransport.createLinkedPair(),
   webTransport: (options) => new WebStandardStreamableHTTPServerTransport(options),
+  nodeTransport: (options) => new StreamableHTTPServerTransport(options),
   serverModule,
   clientModule,
 };

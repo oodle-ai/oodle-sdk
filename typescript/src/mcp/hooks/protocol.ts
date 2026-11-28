@@ -25,7 +25,7 @@
  * language packages give the same parent to the same request.
  */
 
-import { context } from "@opentelemetry/api";
+import { context, createContextKey } from "@opentelemetry/api";
 import { asObject, isObject, type JsonObject } from "../../core/jsonvalue.js";
 import { errorType } from "../../core/logging.js";
 import * as semconv from "../../core/semconv.js";
@@ -47,6 +47,8 @@ export interface TransportLike {
   sessionId?: string | undefined;
   send(message: unknown, options?: unknown): Promise<void>;
   _url?: URL | string | undefined;
+  /** A Node HTTP server transport: one call per HTTP request. */
+  handleRequest?: (...args: unknown[]) => unknown;
 }
 
 /** What a `Protocol` of either library looks like to the adapter. */
@@ -115,6 +117,47 @@ function registry(): Registry {
 // After `resetRegistry()` that wrapper is inert, so a later instrument must
 // put a new wrapper around the same original, not on top of the old one.
 const SEND_WRAPPED = Symbol.for("oodle_sdk.mcp.send_wrapped");
+
+// The peer address of the HTTP request a message arrived in. The library
+// gives the handler the headers and the URL of the request, not its socket,
+// so the adapter reads the socket in `handleRequest` and carries the address
+// in the async context down to the message.
+const PEER_ADDRESS_KEY = createContextKey("oodle_sdk.mcp.peer_address");
+const HANDLE_WRAPPED = Symbol.for("oodle_sdk.mcp.handle_wrapped");
+
+function peerAddressFromContext(): string | undefined {
+  const value = context.active().getValue(PEER_ADDRESS_KEY);
+  return typeof value === "string" && value !== "" ? value : undefined;
+}
+
+function peerAddressOf(request: unknown): string | undefined {
+  const socket = (request as { socket?: { remoteAddress?: unknown } } | undefined)
+    ?.socket;
+  const address = socket?.remoteAddress;
+  return typeof address === "string" && address !== "" ? address : undefined;
+}
+
+/** Carry the peer address of each HTTP request a Node transport handles. */
+function wrapHandleRequest(transport: TransportLike): void {
+  const marked = transport as TransportLike & { [HANDLE_WRAPPED]?: boolean };
+  const original = transport.handleRequest;
+  if (marked[HANDLE_WRAPPED] || typeof original !== "function") {
+    return;
+  }
+  marked[HANDLE_WRAPPED] = true;
+  transport.handleRequest = function handleRequest(
+    this: TransportLike,
+    ...args: unknown[]
+  ) {
+    const peer = peerAddressOf(args[0]);
+    if (peer === undefined) {
+      return original.apply(this, args);
+    }
+    return context.with(context.active().setValue(PEER_ADDRESS_KEY, peer), () =>
+      original.apply(this, args),
+    );
+  };
+}
 
 interface SendMark {
   registry: Registry;
@@ -247,7 +290,11 @@ export function httpInfoFromExtra(extra: unknown): HttpInfo | undefined {
         headers[key.toLowerCase()] = value.join(", ");
       }
     }
-    return new HttpInfo({ headers, url: urlText(requestInfo.url) });
+    return new HttpInfo({
+      headers,
+      url: urlText(requestInfo.url),
+      peerAddress: peerAddressFromContext(),
+    });
   }
   // 2.x: the web-standard Request itself.
   const request = info.request as { headers?: unknown; url?: unknown } | undefined;
@@ -259,7 +306,11 @@ export function httpInfoFromExtra(extra: unknown): HttpInfo | undefined {
     for (const [key, value] of entries.call(request.headers)) {
       headers[key.toLowerCase()] = value;
     }
-    return new HttpInfo({ headers, url: urlText(request.url) });
+    return new HttpInfo({
+      headers,
+      url: urlText(request.url),
+      peerAddress: peerAddressFromContext(),
+    });
   }
   return undefined;
 }
@@ -359,6 +410,9 @@ function beginSession(protocol: object, transport: TransportLike): void {
     state.http = clientHttpInfo(transport);
   }
   wrapTransportSend(protocol, transport);
+  if (registry().serverCores.has(protocol)) {
+    wrapHandleRequest(transport);
+  }
 }
 
 function sessionAttributes(

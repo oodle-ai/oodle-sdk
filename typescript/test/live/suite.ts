@@ -9,6 +9,8 @@
  * zero-code mode. One suite runs for each library generation.
  */
 
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import type { AddressInfo } from "node:net";
 import {
   context,
   propagation,
@@ -68,6 +70,11 @@ export interface WebTransportOptions {
   enableJsonResponse: boolean;
 }
 
+/** A streamable HTTP server transport for Node's `http` server. */
+export interface NodeTransportLike {
+  handleRequest(req: IncomingMessage, res: ServerResponse): Promise<void>;
+}
+
 export interface ServerHandle {
   /** The object a user holds: `McpServer`. */
   high: object;
@@ -84,6 +91,8 @@ export interface LiveLib {
   makeClient(): ClientLike;
   pair(): [unknown, unknown];
   webTransport(options: WebTransportOptions): WebTransportLike;
+  /** Absent when the library has no Node HTTP transport of its own. */
+  nodeTransport?: ((options: WebTransportOptions) => NodeTransportLike) | undefined;
   /** `callTool` with request options; the position of the options differs per library. */
   callToolWith(
     client: ClientLike,
@@ -715,6 +724,73 @@ export function liveSuite(lib: LiveLib): void {
       expect(initSpan.attributes["client.address"]).toBe("203.0.113.7");
       expect(initSpan.attributes["user_agent.original"]).toBe("raw-test/1");
     });
+
+    test.skipIf(lib.nodeTransport === undefined)(
+      "a Node HTTP transport gives the peer address as client.address",
+      async () => {
+        const server = lib.makeServer(telemetry.tracerProvider);
+        instrumentMcpServer(server.high, {}, providers());
+        const transport = lib.nodeTransport?.({
+          sessionIdGenerator: () => "node-session",
+          enableJsonResponse: true,
+        });
+        if (transport === undefined) {
+          return;
+        }
+        await server.connect(transport);
+        const httpServer = createServer((req, res) => {
+          transport.handleRequest(req, res).catch(() => res.writeHead(500).end());
+        });
+        await new Promise<void>((resolve) => httpServer.listen(0, "127.0.0.1", resolve));
+        const port = (httpServer.address() as AddressInfo).port;
+        const send = async (body: unknown, headers: Record<string, string>) => {
+          const response = await fetch(`http://127.0.0.1:${port}/mcp`, {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              accept: "application/json, text/event-stream",
+              ...headers,
+            },
+            body: JSON.stringify(body),
+          });
+          await response.text();
+        };
+        try {
+          await send(
+            {
+              jsonrpc: "2.0",
+              id: 1,
+              method: "initialize",
+              params: {
+                protocolVersion: "2025-06-18",
+                capabilities: {},
+                clientInfo: { name: "raw", version: "0" },
+              },
+            },
+            {},
+          );
+          await send(
+            {
+              jsonrpc: "2.0",
+              id: 2,
+              method: "tools/call",
+              params: { name: "add", arguments: { a: 1, b: 2 } },
+            },
+            { "mcp-session-id": "node-session" },
+          );
+        } finally {
+          await new Promise<void>((resolve) => httpServer.close(() => resolve()));
+          await server.close();
+        }
+        const call = telemetry.spanOfKind("tools/call add", "SERVER");
+        // No forwarding header: the address is the socket's peer.
+        expect(call.attributes["client.address"]).toBe("127.0.0.1");
+        expect(call.attributes["network.transport"]).toBe("tcp");
+        expect(
+          telemetry.spanOfKind("initialize", "SERVER").attributes["client.address"],
+        ).toBe("127.0.0.1");
+      },
+    );
 
     test("a custom propagator carries the context (P1)", async () => {
       propagation.disable();
