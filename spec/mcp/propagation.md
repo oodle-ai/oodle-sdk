@@ -50,10 +50,13 @@ first request started, so the ambient context inside that task is the span of
 the **first** request. The SDK must take (b) from the request that carried
 the message, never from the task's ambient context, and must not use (c)
 at all on such a session: a message with neither (a) nor (b) starts a new
-root, and when (a) is the parent there is no link to (c). A session is
-stateful when the transport has a session id. On stateless HTTP and on
-stdio the ambient context is the context of the message itself, and (c)
-applies as P2 says.
+root, and when (a) is the parent there is no link to (c). The library
+adapter knows when it builds a session that one task will serve every
+message of it (a stateful streamable HTTP session, a legacy SSE session) and
+marks the transport; the core does not infer it from a header. In the
+fixtures a session id marks such a session. On stateless HTTP and on stdio
+the ambient context is the context of the message itself, and (c) applies
+as P2 says.
 
 *Test:* open one stateful session and send two requests with two different
 `traceparent` headers and no `_meta`; the two server spans have two different
@@ -130,7 +133,7 @@ test.
 
 | Rule | Fixtures | Also needs a live test |
 | --- | --- | --- |
-| P1 | `client_tools_call_injects_meta` | yes: `test_a_custom_propagator_carries_the_context` (Python), `a custom propagator carries the context` (TypeScript) |
+| P1 | `client_tools_call_injects_meta` | yes: `test_a_custom_propagator_carries_the_context` (Python), `a custom propagator carries the context` (TypeScript); a propagator with its own `_meta` key, read by the server |
 | P2 | `propagation_http_header_wins_over_ambient`, `propagation_meta_wins_over_http_and_links_it`, `tools_call_records_arguments_result_and_intent` | |
 | P3 | `propagation_each_request_has_its_own_http_parent`, `propagation_stateful_session_ignores_ambient` | yes: `test_each_request_takes_its_own_http_parent` (Python), `streamable HTTP: each request takes its own HTTP parent...` (TypeScript); both drive a stateful session with raw HTTP requests |
 | P4 | | yes: `test_handler_spans_sit_under_the_server_span` (threads); HTTP client instrumentation |

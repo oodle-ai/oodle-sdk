@@ -1,0 +1,89 @@
+name: python
+
+on:
+  pull_request:
+    paths: ["python/**", "spec/**", ".github/workflows/python.yml"]
+  push:
+    branches: [main]
+    paths: ["python/**", "spec/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: lint and types
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: python
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - run: uv sync --frozen
+      - run: uv run ruff check . && uv run ruff format --check .
+      - run: uv run mypy
+      - run: uv run pyright
+  test:
+    name: pytest (py${{ matrix.python }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.11", "3.12", "3.13"]
+    defaults:
+      run:
+        working-directory: python
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: uv sync --frozen
+      - run: uv run pytest -q
+  live:
+    # The library hooks against each supported library generation. The
+    # fixture suite above runs without any MCP library; this job proves
+    # that each library feeds the core.
+    name: live (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # The hooks touch library internals that the fixture suite does not
+        # reach: the lowest library runs on the lowest Python, the newest on
+        # the newest.
+        include:
+          - name: mcp 1.x lowest, py3.10
+            packages: "mcp==1.21.1"
+            python: "3.10"
+          - name: mcp 1.x latest
+            packages: "mcp<2"
+            python: "3.12"
+          - name: mcp 2.x
+            packages: "mcp>=2"
+            python: "3.12"
+          - name: mcp 2.x, py3.13
+            packages: "mcp>=2"
+            python: "3.13"
+          - name: fastmcp 2.x
+            packages: "fastmcp>=2,<3"
+            python: "3.12"
+          - name: fastmcp latest, py3.13
+            packages: "fastmcp>=4"
+            python: "3.13"
+    defaults:
+      run:
+        working-directory: python
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: uv sync --frozen
+      # Quoted: a specifier such as mcp<2 holds a shell redirect character.
+      - run: uv pip install "${{ matrix.packages }}"
+      - run: uv pip show mcp && (uv pip show fastmcp || true)
+      - run: uv run --no-sync pytest -q tests/live

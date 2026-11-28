@@ -1,0 +1,110 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "oodle-sdk"
+version = "0.1.0a0"
+description = "OpenTelemetry instrumentation for MCP servers and clients, with agent intent and feedback"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+requires-python = ">=3.10"
+authors = [{ name = "Oodle AI", email = "support@oodle.ai" }]
+keywords = ["opentelemetry", "mcp", "observability", "tracing", "agents"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Developers",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: System :: Monitoring",
+  "Typing :: Typed",
+]
+# Runtime dependencies are the OpenTelemetry API and the instrumentation
+# base only. The MCP libraries are optional: a server author already has
+# one, and the SDK must not choose it for them.
+dependencies = [
+  "opentelemetry-api>=1.26",
+  "opentelemetry-instrumentation>=0.47b0",
+]
+
+# The lowest mcp release is the lowest 1.x that imports on the pydantic
+# releases of today; older releases fail on an import pydantic removed.
+[project.optional-dependencies]
+mcp = ["mcp>=1.21.1"]
+fastmcp = ["fastmcp>=2.0"]
+
+[project.urls]
+Homepage = "https://github.com/oodle-ai/oodle-sdk"
+Documentation = "https://docs.oodle.ai"
+Source = "https://github.com/oodle-ai/oodle-sdk"
+Changelog = "https://github.com/oodle-ai/oodle-sdk/blob/main/CHANGELOG.md"
+
+# `opentelemetry-instrument` loads every instrumentor registered under
+# this group. The name `oodle_mcp` is what
+# OTEL_PYTHON_DISABLED_INSTRUMENTATIONS takes to turn it off.
+[project.entry-points.opentelemetry_instrumentor]
+oodle_mcp = "oodle_sdk.mcp.instrumentor:McpInstrumentor"
+
+[dependency-groups]
+dev = [
+  "pytest>=8.3",
+  "pytest-asyncio>=0.24",
+  "opentelemetry-sdk>=1.26",
+  "ruff>=0.8",
+  "mypy>=1.13",
+  "pyright>=1.1.390",
+  "opentelemetry-distro>=0.47b0",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/oodle_sdk"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src/oodle_sdk", "README.md", "LICENSE", "NOTICE"]
+
+[tool.ruff]
+line-length = 88
+target-version = "py310"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "N", "W", "RUF", "SIM", "PL", "ANN"]
+ignore = ["PLR0913", "PLR0917", "PLR2004", "PLR0912", "PLR0915", "ANN401"]
+
+[tool.ruff.lint.per-file-ignores]
+# The live tests import the MCP library inside functions, so the suite
+# collects without it.
+"tests/**" = ["ANN", "PLR", "S101", "PLC0415"]
+# The adapters replace library methods, so they define functions named like
+# the dunder methods they replace, and keep the installed state in module
+# globals that install() and uninstall() flip.
+"src/oodle_sdk/mcp/_hooks/**" = ["N807", "PLW0603"]
+
+[tool.mypy]
+python_version = "3.10"
+strict = true
+files = ["src"]
+warn_unreachable = true
+# Pyright needs a cast where mypy already sees Any (JSON values); the cast
+# is redundant for mypy only.
+warn_redundant_casts = false
+
+# The instrumentation base package ships no type information.
+[[tool.mypy.overrides]]
+module = ["opentelemetry.instrumentation.*"]
+ignore_missing_imports = true
+
+[tool.pyright]
+include = ["src"]
+typeCheckingMode = "strict"
+pythonVersion = "3.10"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+filterwarnings = ["error::DeprecationWarning:oodle_sdk"]
