@@ -1,0 +1,200 @@
+# SPDX-License-Identifier: Apache-2.0
+"""P3 on a live stateful streamable HTTP server (rule P3 of propagation.md).
+
+The session task of a stateful server is started once, in whatever context
+the process had at that moment. Every request on the session must still
+take its own HTTP context as the parent, never that stale one. A raw HTTP
+client drives the library's ASGI app in-process, so each request can carry
+its own ``traceparent`` header and nothing injects ``_meta``.
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from typing import Any
+
+import pytest
+
+from oodle_sdk.mcp import instrument
+from tests.live import lib
+from tests.live.conftest import Telemetry, mcp_major
+
+pytestmark = pytest.mark.skipif(mcp_major() is None, reason="mcp is not installed")
+
+TRACE_A = "7d1c3e0a9b4f4d2e8a6c5b7e9f0a1b2c"
+TRACE_B = "8e2d4f1b0c5a4e3f9b7d6c8f0a1b2c3d"
+SPAN_A = "1a2b3c4d5e6f7081"
+SPAN_B = "2b3c4d5e6f708192"
+BASE_URL = "http://127.0.0.1:8000"
+# The newest revision that every supported library release accepts.
+PROTOCOL = "2025-06-18"
+
+
+def _httpx() -> Any:
+    """mcp 2.x depends on httpx2, 1.x on httpx; the test uses what is there."""
+    try:
+        import httpx2 as httpx
+    except ImportError:
+        import httpx
+    return httpx
+
+
+def _asgi_app(server: Any) -> Any:
+    """The library's streamable HTTP app, with JSON replies so a buffered
+    ASGI transport sees whole responses."""
+    if mcp_major() == 2:
+        return server.streamable_http_app(json_response=True)
+    server.settings.json_response = True
+    return server.streamable_http_app()
+
+
+class RawClient:
+    """The few JSON-RPC posts a session needs, each with its own headers."""
+
+    def __init__(self, http: Any) -> None:
+        self._http = http
+        self.session_id: str | None = None
+        self._next_id = 1
+
+    async def post(
+        self, method: str, params: dict[str, Any] | None = None, **headers: str
+    ) -> dict[str, Any] | None:
+        body: dict[str, Any] = {"jsonrpc": "2.0", "method": method}
+        notification = method.startswith("notifications/")
+        if not notification:
+            body["id"] = self._next_id
+            self._next_id += 1
+        if params is not None:
+            body["params"] = params
+        sent = {
+            "accept": "application/json, text/event-stream",
+            "content-type": "application/json",
+            "mcp-protocol-version": PROTOCOL,
+            **headers,
+        }
+        if self.session_id:
+            sent["mcp-session-id"] = self.session_id
+        response = await self._http.post("/mcp", json=body, headers=sent)
+        if response.status_code >= 400:
+            raise AssertionError(
+                f"{method}: HTTP {response.status_code} {response.text}"
+            )
+        if self.session_id is None:
+            self.session_id = response.headers.get("mcp-session-id")
+        if notification:
+            return None
+        return json.loads(response.text)
+
+    async def initialize(self) -> None:
+        await self.post(
+            "initialize",
+            {
+                "protocolVersion": PROTOCOL,
+                "capabilities": {},
+                "clientInfo": {"name": "raw-test", "version": "0"},
+            },
+        )
+        await self.post("notifications/initialized")
+
+
+@asynccontextmanager
+async def _session(telemetry: Telemetry) -> AsyncIterator[tuple[RawClient, Any]]:
+    httpx = _httpx()
+    server = lib.make_server("http-live", telemetry.tracer_provider)
+    instrument(
+        server,
+        tracer_provider=telemetry.tracer_provider,
+        meter_provider=telemetry.meter_provider,
+    )
+    app = _asgi_app(server)
+    tracer = telemetry.tracer_provider.get_tracer("test.startup")
+    # The session manager starts inside this span, so a server that took the
+    # ambient context would parent every request under "startup".
+    with tracer.start_as_current_span("startup"):
+        async with (
+            server.session_manager.run(),
+            httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=app), base_url=BASE_URL
+            ) as http,
+        ):
+            client = RawClient(http)
+            await client.initialize()
+            yield client, server
+
+
+def _text(reply: dict[str, Any] | None) -> str:
+    assert reply is not None
+    return str(reply["result"]["content"][0]["text"])
+
+
+async def test_each_request_takes_its_own_http_parent(telemetry: Telemetry) -> None:
+    async with _session(telemetry) as (client, _server):
+        first = await client.post(
+            "tools/call",
+            {"name": "add", "arguments": {"a": 1, "b": 2}},
+            traceparent=f"00-{TRACE_A}-{SPAN_A}-01",
+        )
+        second = await client.post(
+            "tools/call",
+            {"name": "add", "arguments": {"a": 3, "b": 4}},
+            traceparent=f"00-{TRACE_B}-{SPAN_B}-01",
+        )
+    assert (_text(first), _text(second)) == ("3", "7")
+
+    startup = telemetry.spans_named("startup")[0]
+    spans = telemetry.spans_named("tools/call add")
+    assert [s.kind.name for s in spans] == ["SERVER"] * 2
+    by_args = {
+        json.loads(str(dict(s.attributes or {})["gen_ai.tool.call.arguments"]))["a"]: s
+        for s in spans
+    }
+    for a, trace_id, span_id in ((1, TRACE_A, SPAN_A), (3, TRACE_B, SPAN_B)):
+        span = by_args[a]
+        assert f"{span.context.trace_id:032x}" == trace_id
+        assert span.parent is not None
+        assert f"{span.parent.span_id:016x}" == span_id
+        assert not span.links
+        # The header won over the context the session task was started in.
+        assert span.context.trace_id != startup.context.trace_id
+
+
+async def test_http_facts_reach_the_span(telemetry: Telemetry) -> None:
+    async with _session(telemetry) as (client, _server):
+        await client.post(
+            "tools/call",
+            {"name": "add", "arguments": {"a": 1, "b": 1}},
+            **{"user-agent": "raw-test/1", "x-forwarded-for": "203.0.113.7, 10.0.0.1"},
+        )
+        session_id = client.session_id
+    assert session_id
+    span = telemetry.spans_named("tools/call add")[0]
+    attrs = dict(span.attributes or {})
+    assert attrs["mcp.session.id"] == session_id
+    assert attrs["network.transport"] == "tcp"
+    assert attrs["network.protocol.name"] == "http"
+    assert attrs["client.address"] == "203.0.113.7"
+    assert attrs["user_agent.original"] == "raw-test/1"
+    assert attrs["mcp.client.name"] == "raw-test"
+    assert attrs["mcp.protocol.version"] == PROTOCOL
+    init = telemetry.spans_named("initialize")[0]
+    assert dict(init.attributes or {})["mcp.session.id"] == session_id
+    points = telemetry.metric_points("mcp.server.operation.duration")
+    tool_points = [p for p in points if p[0].get("gen_ai.tool.name") == "add"]
+    assert len(tool_points) == 1
+    assert tool_points[0][0]["network.protocol.name"] == "http"
+
+
+async def test_session_duration_is_recorded_when_the_session_ends(
+    telemetry: Telemetry,
+) -> None:
+    async with _session(telemetry) as (client, _server):
+        await client.post("tools/call", {"name": "add", "arguments": {"a": 1, "b": 1}})
+        await client._http.delete(
+            "/mcp", headers={"mcp-session-id": client.session_id or ""}
+        )
+    points = telemetry.metric_points("mcp.server.session.duration")
+    assert len(points) == 1, points
+    assert points[0][0]["network.protocol.name"] == "http"
+    assert points[0][0]["network.transport"] == "tcp"

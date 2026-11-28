@@ -25,4 +25,6 @@ own version; a line names the package it affects.
   and `McpInstrumentor` (entry point `oodle_mcp`) for `mcp` 1.21.1 and later,
   `mcp` 2.x, and standalone `fastmcp` 2.x and 4.x, with one SERVER span per
   request and one CLIENT span per call; the session duration metrics; live
-  tests against each library generation.
+  tests against each library generation, a stateful streamable HTTP session
+  driven over the library's ASGI app (rule P3), and the `oodle_mcp` entry
+  point under `opentelemetry-instrument`.

@@ -22,8 +22,10 @@ cover it.
 
 from __future__ import annotations
 
+import contextlib
 import inspect
-from collections.abc import Callable, Iterable
+from collections.abc import AsyncGenerator, Callable, Iterable
+from contextlib import asynccontextmanager
 from contextvars import ContextVar
 from importlib import import_module
 from typing import Any, cast
@@ -36,6 +38,13 @@ from oodle_sdk.mcp.message import TransportInfo
 _hooks: Hooks | None = None
 # The server that is running the session under construction.
 _serving: ContextVar[Any] = ContextVar("oodle_mcp_v1_serving", default=None)
+# The session id of the streamable HTTP transport that runs the session
+# under construction. The server mints the id and sends it in the reply to
+# initialize, so the initialize request carries no header with it; the
+# transport is the only place that knows it at that moment.
+_serving_session_id: ContextVar[str | None] = ContextVar(
+    "oodle_mcp_v1_serving_session_id", default=None
+)
 _patched: list[tuple[Any, str]] = []
 
 
@@ -170,6 +179,24 @@ class _Responder:
             self._inbound.complete(None)
 
 
+def _make_transport_connect(original: Any) -> Any:
+    @asynccontextmanager
+    async def connect(
+        self: Any, *args: Any, **kwargs: Any
+    ) -> AsyncGenerator[Any, None]:
+        session_id = getattr(self, "mcp_session_id", None)
+        token = _serving_session_id.set(
+            session_id if isinstance(session_id, str) else None
+        )
+        try:
+            async with original(self, *args, **kwargs) as streams:
+                yield streams
+        finally:
+            _serving_session_id.reset(token)
+
+    return connect
+
+
 def _make_run(original: Any) -> Any:
     async def run(self: Any, *args: Any, **kwargs: Any) -> Any:
         token = _serving.set(self)
@@ -189,7 +216,7 @@ def _make_session_init(original: Any) -> Any:
             return
         if _hooks.server_core(server, lambda: registry_for(server)) is None:
             return
-        _hooks.session_clock(self)
+        _hooks.session_clock(self).state.session_id = _serving_session_id.get()
         stateless = kwargs.get("stateless", args[3] if len(args) > 3 else False)
         # A stateless session has no end worth a duration metric; the end
         # hook reads this flag.
@@ -399,6 +426,11 @@ def install(hooks: Hooks) -> None:
         return common.hinting_factory("streamable_http", original)
 
     do(server_cls, "run", _make_run)
+    with contextlib.suppress(ImportError, AttributeError):
+        transport_cls = import_module(
+            "mcp.server.streamable_http"
+        ).StreamableHTTPServerTransport
+        do(transport_cls, "connect", _make_transport_connect)
     do(server_cls, "_handle_request", handle_request)
     do(server_cls, "_handle_notification", _make_handle_notification)
     do(session_cls, "__init__", _make_session_init)

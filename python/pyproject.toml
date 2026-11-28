@@ -61,6 +61,7 @@ dev = [
   "ruff>=0.8",
   "mypy>=1.13",
   "pyright>=1.1.390",
+  "opentelemetry-distro>=0.47b0",
 ]
 
 [tool.hatch.build.targets.wheel]
