@@ -1,0 +1,84 @@
+{
+  "$schema": "./fixture.schema.json",
+  "name": "tools_call_unknown_tool_name_is_not_a_metric_label",
+  "description": "A tool the server did not register keeps its real name on the span and in the span name, but the metric attributes carry _OTHER, so a client cannot create time series.",
+  "side": "server",
+  "transport": {
+    "kind": "streamable_http",
+    "http": {
+      "headers": {
+        "mcp-protocol-version": "2025-11-25"
+      },
+      "http_version": "1.1"
+    }
+  },
+  "server": {
+    "tools": [
+      {
+        "name": "get_weather",
+        "inputSchema": {
+          "type": "object"
+        }
+      }
+    ]
+  },
+  "exchange": [
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 9,
+        "method": "tools/call",
+        "params": {
+          "name": "no_such",
+          "arguments": {}
+        }
+      },
+      "reply": {
+        "jsonrpc": "2.0",
+        "id": 9,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Unknown tool: no_such"
+            }
+          ],
+          "isError": true
+        }
+      }
+    }
+  ],
+  "expect": {
+    "spans": [
+      {
+        "name": "tools/call no_such",
+        "kind": "SERVER",
+        "status": {
+          "code": "ERROR",
+          "description": "Unknown tool: no_such"
+        },
+        "parent": "none",
+        "attributes": {
+          "gen_ai.tool.name": "no_such",
+          "error.type": "tool_error"
+        }
+      }
+    ],
+    "metrics": [
+      {
+        "name": "mcp.server.operation.duration",
+        "attributes": {
+          "mcp.method.name": "tools/call",
+          "gen_ai.tool.name": "_OTHER",
+          "error.type": "tool_error",
+          "mcp.protocol.version": "2025-11-25",
+          "network.transport": "tcp",
+          "gen_ai.operation.name": "execute_tool",
+          "network.protocol.name": "http",
+          "network.protocol.version": "1.1"
+        },
+        "count": 1
+      }
+    ]
+  }
+}

@@ -1,0 +1,106 @@
+{
+  "$schema": "./fixture.schema.json",
+  "name": "propagation_stdio_new_root_without_meta",
+  "description": "P8: on stdio the parent is the _meta context when present, else a new root. There is never a link, network.transport is pipe, and no HTTP attributes exist.",
+  "rules": [
+    "P8"
+  ],
+  "side": "server",
+  "transport": {
+    "kind": "stdio"
+  },
+  "config": {
+    "intent": false,
+    "feedback": false
+  },
+  "server": {
+    "tools": []
+  },
+  "exchange": [
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 28,
+        "method": "tools/list",
+        "params": {
+          "_meta": {
+            "traceparent": "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"
+          }
+        }
+      },
+      "reply": {
+        "jsonrpc": "2.0",
+        "id": 28,
+        "result": {
+          "tools": []
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 29,
+        "method": "tools/list"
+      },
+      "reply": {
+        "jsonrpc": "2.0",
+        "id": 29,
+        "result": {
+          "tools": []
+        }
+      }
+    }
+  ],
+  "expect": {
+    "spans": [
+      {
+        "name": "tools/list",
+        "kind": "SERVER",
+        "status": {
+          "code": "UNSET"
+        },
+        "parent": "meta",
+        "trace_id": "0af7651916cd43dd8448eb211c80319c",
+        "links": [],
+        "attributes": {
+          "jsonrpc.request.id": "28",
+          "network.transport": "pipe"
+        },
+        "absent_attributes": [
+          "network.protocol.name",
+          "network.protocol.version",
+          "client.address",
+          "user_agent.original",
+          "mcp.session.id",
+          "mcp.protocol.version"
+        ]
+      },
+      {
+        "name": "tools/list",
+        "kind": "SERVER",
+        "status": {
+          "code": "UNSET"
+        },
+        "parent": "none",
+        "trace_id": {
+          "$regex": "^(?!0af7651916cd43dd8448eb211c80319c)[0-9a-f]{32}$"
+        },
+        "links": [],
+        "attributes": {
+          "jsonrpc.request.id": "29",
+          "network.transport": "pipe"
+        }
+      }
+    ],
+    "metrics": [
+      {
+        "name": "mcp.server.operation.duration",
+        "attributes": {
+          "mcp.method.name": "tools/list",
+          "network.transport": "pipe"
+        },
+        "count": 2
+      }
+    ]
+  }
+}

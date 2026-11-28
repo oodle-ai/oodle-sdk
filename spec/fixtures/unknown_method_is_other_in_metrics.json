@@ -1,0 +1,70 @@
+{
+  "$schema": "./fixture.schema.json",
+  "name": "unknown_method_is_other_in_metrics",
+  "description": "A method outside the MCP method set keeps its real name on the span and in the span name, and is _OTHER in the metric. The -32601 Method not found reply is not a server error.",
+  "side": "server",
+  "transport": {
+    "kind": "streamable_http",
+    "http": {
+      "headers": {
+        "mcp-protocol-version": "2025-11-25"
+      },
+      "http_version": "1.1"
+    }
+  },
+  "server": {
+    "tools": []
+  },
+  "exchange": [
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 21,
+        "method": "server/discover",
+        "params": {}
+      },
+      "reply": {
+        "jsonrpc": "2.0",
+        "id": 21,
+        "error": {
+          "code": -32601,
+          "message": "Method not found"
+        }
+      }
+    }
+  ],
+  "expect": {
+    "spans": [
+      {
+        "name": "server/discover",
+        "kind": "SERVER",
+        "status": {
+          "code": "UNSET"
+        },
+        "parent": "none",
+        "attributes": {
+          "mcp.method.name": "server/discover",
+          "jsonrpc.request.id": "21",
+          "rpc.status_code": "-32601"
+        },
+        "absent_attributes": [
+          "error.type"
+        ]
+      }
+    ],
+    "metrics": [
+      {
+        "name": "mcp.server.operation.duration",
+        "attributes": {
+          "mcp.method.name": "_OTHER",
+          "rpc.status_code": "-32601",
+          "mcp.protocol.version": "2025-11-25",
+          "network.transport": "tcp",
+          "network.protocol.name": "http",
+          "network.protocol.version": "1.1"
+        },
+        "count": 1
+      }
+    ]
+  }
+}

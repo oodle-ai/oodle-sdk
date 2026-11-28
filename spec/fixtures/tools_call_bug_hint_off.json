@@ -1,0 +1,103 @@
+{
+  "$schema": "./fixture.schema.json",
+  "name": "tools_call_bug_hint_off",
+  "description": "With bug_hint off, an isError result passes through unchanged; the span still records tool_error.",
+  "side": "server",
+  "transport": {
+    "kind": "streamable_http",
+    "http": {
+      "headers": {
+        "mcp-protocol-version": "2025-11-25"
+      },
+      "http_version": "1.1"
+    }
+  },
+  "config": {
+    "feedback": {
+      "bug_hint": false
+    }
+  },
+  "server": {
+    "tools": [
+      {
+        "name": "get_weather",
+        "inputSchema": {
+          "type": "object"
+        }
+      }
+    ]
+  },
+  "exchange": [
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 42,
+        "method": "tools/call",
+        "params": {
+          "name": "get_weather",
+          "arguments": {}
+        }
+      },
+      "reply": {
+        "jsonrpc": "2.0",
+        "id": 42,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "No such city"
+            }
+          ],
+          "isError": true
+        }
+      }
+    }
+  ],
+  "expect": {
+    "replies": [
+      {
+        "jsonrpc": "2.0",
+        "id": 42,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "No such city"
+            }
+          ],
+          "isError": true
+        }
+      }
+    ],
+    "spans": [
+      {
+        "name": "tools/call get_weather",
+        "kind": "SERVER",
+        "status": {
+          "code": "ERROR",
+          "description": "No such city"
+        },
+        "parent": "none",
+        "attributes": {
+          "error.type": "tool_error"
+        }
+      }
+    ],
+    "metrics": [
+      {
+        "name": "mcp.server.operation.duration",
+        "attributes": {
+          "mcp.method.name": "tools/call",
+          "mcp.protocol.version": "2025-11-25",
+          "network.transport": "tcp",
+          "network.protocol.name": "http",
+          "network.protocol.version": "1.1",
+          "gen_ai.operation.name": "execute_tool",
+          "gen_ai.tool.name": "get_weather",
+          "error.type": "tool_error"
+        },
+        "count": 1
+      }
+    ]
+  }
+}

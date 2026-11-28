@@ -1,0 +1,136 @@
+{
+  "$schema": "./fixture.schema.json",
+  "name": "tools_call_names_the_client_from_meta_and_user_agent",
+  "description": "The client name and the protocol version come from params._meta when the client sends them there (protocol 2026-07-28), else from the User-Agent product token and the MCP-Protocol-Version header. Intent and feedback are off so the listing passes through.",
+  "side": "server",
+  "transport": {
+    "kind": "streamable_http",
+    "http": {
+      "headers": {
+        "user-agent": "claude-code/2.1.283 (sdk-cli)",
+        "mcp-protocol-version": "2025-11-25"
+      },
+      "http_version": "1.1"
+    }
+  },
+  "config": {
+    "intent": false,
+    "feedback": false
+  },
+  "server": {
+    "tools": []
+  },
+  "exchange": [
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 12,
+        "method": "tools/list",
+        "params": {
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "cursor",
+              "version": "1.0.0"
+            }
+          }
+        }
+      },
+      "reply": {
+        "jsonrpc": "2.0",
+        "id": 12,
+        "result": {
+          "tools": []
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 13,
+        "method": "tools/list"
+      },
+      "reply": {
+        "jsonrpc": "2.0",
+        "id": 13,
+        "result": {
+          "tools": []
+        }
+      }
+    }
+  ],
+  "expect": {
+    "replies": [
+      {
+        "jsonrpc": "2.0",
+        "id": 12,
+        "result": {
+          "tools": []
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": 13,
+        "result": {
+          "tools": []
+        }
+      }
+    ],
+    "spans": [
+      {
+        "name": "tools/list",
+        "kind": "SERVER",
+        "status": {
+          "code": "UNSET"
+        },
+        "parent": "none",
+        "attributes": {
+          "jsonrpc.request.id": "12",
+          "mcp.client.name": "cursor",
+          "mcp.client.version": "1.0.0",
+          "mcp.protocol.version": "2026-07-28",
+          "user_agent.original": "claude-code/2.1.283 (sdk-cli)"
+        }
+      },
+      {
+        "name": "tools/list",
+        "kind": "SERVER",
+        "status": {
+          "code": "UNSET"
+        },
+        "parent": "none",
+        "attributes": {
+          "jsonrpc.request.id": "13",
+          "mcp.client.name": "claude-code",
+          "mcp.client.version": "2.1.283",
+          "mcp.protocol.version": "2025-11-25",
+          "user_agent.original": "claude-code/2.1.283 (sdk-cli)"
+        }
+      }
+    ],
+    "metrics": [
+      {
+        "name": "mcp.server.operation.duration",
+        "attributes": {
+          "mcp.method.name": "tools/list",
+          "mcp.protocol.version": "2026-07-28",
+          "network.transport": "tcp",
+          "network.protocol.name": "http",
+          "network.protocol.version": "1.1"
+        },
+        "count": 1
+      },
+      {
+        "name": "mcp.server.operation.duration",
+        "attributes": {
+          "mcp.method.name": "tools/list",
+          "mcp.protocol.version": "2025-11-25",
+          "network.transport": "tcp",
+          "network.protocol.name": "http",
+          "network.protocol.version": "1.1"
+        },
+        "count": 1
+      }
+    ]
+  }
+}

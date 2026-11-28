@@ -1,0 +1,97 @@
+{
+  "$schema": "./fixture.schema.json",
+  "name": "tools_call_keep_keys_spares_pagination_tokens",
+  "description": "The ends-with rule on token redacts next_token too. A key in keep_keys stays as it is, and the other credential-like keys are still redacted.",
+  "side": "server",
+  "transport": {
+    "kind": "streamable_http",
+    "http": {
+      "headers": {
+        "mcp-protocol-version": "2025-11-25"
+      },
+      "http_version": "1.1"
+    }
+  },
+  "config": {
+    "intent": false,
+    "feedback": false,
+    "keep_keys": [
+      "next_token"
+    ]
+  },
+  "server": {
+    "tools": [
+      {
+        "name": "list_items",
+        "inputSchema": {
+          "type": "object"
+        }
+      }
+    ]
+  },
+  "exchange": [
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 49,
+        "method": "tools/call",
+        "params": {
+          "name": "list_items",
+          "arguments": {
+            "next_token": "page-2",
+            "api_token": "sk-1",
+            "page_token": "p3"
+          }
+        }
+      },
+      "reply": {
+        "jsonrpc": "2.0",
+        "id": 49,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "[]"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "expect": {
+    "spans": [
+      {
+        "name": "tools/call list_items",
+        "kind": "SERVER",
+        "status": {
+          "code": "UNSET"
+        },
+        "parent": "none",
+        "attributes": {
+          "gen_ai.tool.call.arguments": {
+            "$json": {
+              "next_token": "page-2",
+              "api_token": "[REDACTED]",
+              "page_token": "[REDACTED]"
+            }
+          }
+        }
+      }
+    ],
+    "metrics": [
+      {
+        "name": "mcp.server.operation.duration",
+        "attributes": {
+          "mcp.method.name": "tools/call",
+          "mcp.protocol.version": "2025-11-25",
+          "network.transport": "tcp",
+          "network.protocol.name": "http",
+          "network.protocol.version": "1.1",
+          "gen_ai.operation.name": "execute_tool",
+          "gen_ai.tool.name": "list_items"
+        },
+        "count": 1
+      }
+    ]
+  }
+}

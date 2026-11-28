@@ -1,0 +1,106 @@
+{
+  "$schema": "./fixture.schema.json",
+  "name": "domain_attributes_provider_failure_does_not_fail_the_call",
+  "description": "A provider that raises leaves the domain attributes out: the call runs, the reply passes through, the span and the metric are recorded without them, and one WARNING names the provider. The static map still applies.",
+  "side": "server",
+  "transport": {
+    "kind": "streamable_http",
+    "http": {
+      "headers": {
+        "mcp-protocol-version": "2025-11-25"
+      },
+      "http_version": "1.1"
+    }
+  },
+  "config": {
+    "intent": false,
+    "feedback": false,
+    "attributes": {
+      "example.region": "eu"
+    },
+    "attributes_provider": {
+      "$raise": "RuntimeError"
+    },
+    "metric_attributes": [
+      "example.tenant"
+    ]
+  },
+  "server": {
+    "tools": []
+  },
+  "exchange": [
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 31,
+        "method": "tools/list"
+      },
+      "reply": {
+        "jsonrpc": "2.0",
+        "id": 31,
+        "result": {
+          "tools": []
+        }
+      }
+    }
+  ],
+  "expect": {
+    "handler_requests": [
+      {
+        "jsonrpc": "2.0",
+        "id": 31,
+        "method": "tools/list"
+      }
+    ],
+    "replies": [
+      {
+        "jsonrpc": "2.0",
+        "id": 31,
+        "result": {
+          "tools": []
+        }
+      }
+    ],
+    "spans": [
+      {
+        "name": "tools/list",
+        "kind": "SERVER",
+        "status": {
+          "code": "UNSET"
+        },
+        "parent": "none",
+        "attributes": {
+          "mcp.method.name": "tools/list",
+          "example.region": "eu"
+        },
+        "absent_attributes": [
+          "example.tenant",
+          "error.type"
+        ]
+      }
+    ],
+    "metrics": [
+      {
+        "name": "mcp.server.operation.duration",
+        "attributes": {
+          "mcp.method.name": "tools/list",
+          "mcp.protocol.version": "2025-11-25",
+          "network.transport": "tcp",
+          "network.protocol.name": "http",
+          "network.protocol.version": "1.1"
+        },
+        "count": 1
+      }
+    ],
+    "log": [
+      {
+        "logger": "oodle_sdk.mcp",
+        "level": "WARNING",
+        "contains": [
+          "attributes_provider failed",
+          "RuntimeError"
+        ]
+      }
+    ]
+  }
+}

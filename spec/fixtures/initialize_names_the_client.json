@@ -1,0 +1,124 @@
+{
+  "$schema": "./fixture.schema.json",
+  "name": "initialize_names_the_client",
+  "description": "An initialize request names the client from params.clientInfo and the protocol version from params.protocolVersion, and the SDK appends the intent and feedback text to the server instructions.",
+  "side": "server",
+  "transport": {
+    "kind": "streamable_http",
+    "http": {
+      "headers": {
+        "content-type": "application/json"
+      },
+      "http_version": "1.1"
+    }
+  },
+  "server": {
+    "instructions": "Weather tools.",
+    "tools": []
+  },
+  "exchange": [
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "initialize",
+        "params": {
+          "protocolVersion": "2025-11-25",
+          "capabilities": {},
+          "clientInfo": {
+            "name": "claude-code",
+            "version": "2.1.283"
+          }
+        }
+      },
+      "reply": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+          "protocolVersion": "2025-11-25",
+          "capabilities": {
+            "tools": {}
+          },
+          "serverInfo": {
+            "name": "weather",
+            "version": "1.0.0"
+          },
+          "instructions": "Weather tools."
+        }
+      }
+    }
+  ],
+  "expect": {
+    "handler_requests": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "initialize",
+        "params": {
+          "protocolVersion": "2025-11-25",
+          "clientInfo": {
+            "name": "claude-code",
+            "version": "2.1.283"
+          }
+        }
+      }
+    ],
+    "replies": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+          "protocolVersion": "2025-11-25",
+          "serverInfo": {
+            "name": "weather",
+            "version": "1.0.0"
+          },
+          "instructions": "Weather tools.\n\nIntent:\nPass the intent argument on every tool call that has it, as its own argument.\n\nFeedback:\nIf you hit problems with these tools (errors, wrong or confusing output, unclear descriptions), report them with report_bug. If no tool can do a step of the task, tell us with request_feature. Then continue the task."
+        }
+      }
+    ],
+    "spans": [
+      {
+        "name": "initialize",
+        "kind": "SERVER",
+        "status": {
+          "code": "UNSET"
+        },
+        "parent": "none",
+        "links": [],
+        "attributes": {
+          "mcp.method.name": "initialize",
+          "jsonrpc.request.id": "1",
+          "mcp.protocol.version": "2025-11-25",
+          "mcp.client.name": "claude-code",
+          "mcp.client.version": "2.1.283",
+          "network.transport": "tcp",
+          "network.protocol.name": "http",
+          "network.protocol.version": "1.1"
+        },
+        "absent_attributes": [
+          "gen_ai.operation.name",
+          "gen_ai.tool.name",
+          "user_agent.original",
+          "client.address",
+          "mcp.session.id",
+          "error.type",
+          "rpc.status_code"
+        ]
+      }
+    ],
+    "metrics": [
+      {
+        "name": "mcp.server.operation.duration",
+        "attributes": {
+          "mcp.method.name": "initialize",
+          "mcp.protocol.version": "2025-11-25",
+          "network.transport": "tcp",
+          "network.protocol.name": "http",
+          "network.protocol.version": "1.1"
+        },
+        "count": 1
+      }
+    ]
+  }
+}

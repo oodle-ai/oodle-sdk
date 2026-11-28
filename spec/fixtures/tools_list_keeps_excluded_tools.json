@@ -1,0 +1,238 @@
+{
+  "$schema": "./fixture.schema.json",
+  "name": "tools_list_keeps_excluded_tools",
+  "description": "A tool in exclude_tools and a tool that already has the intent property keep their schema. Every other tool gets the property. The feedback tools still come last.",
+  "side": "server",
+  "transport": {
+    "kind": "streamable_http",
+    "http": {
+      "headers": {},
+      "http_version": "1.1"
+    }
+  },
+  "config": {
+    "intent": {
+      "exclude_tools": [
+        "register_session"
+      ]
+    }
+  },
+  "server": {
+    "tools": [
+      {
+        "name": "register_session",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "question": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "question"
+          ]
+        }
+      },
+      {
+        "name": "has_own_intent",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "intent": {
+              "type": "string",
+              "description": "The caller's own field."
+            }
+          }
+        }
+      },
+      {
+        "name": "data",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "q": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    ]
+  },
+  "exchange": [
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "method": "tools/list"
+      },
+      "reply": {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "result": {
+          "tools": [
+            {
+              "name": "register_session",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "question": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "question"
+                ]
+              }
+            },
+            {
+              "name": "has_own_intent",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "intent": {
+                    "type": "string",
+                    "description": "The caller's own field."
+                  }
+                }
+              }
+            },
+            {
+              "name": "data",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "q": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "expect": {
+    "handler_requests": [
+      {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "method": "tools/list"
+      }
+    ],
+    "replies": [
+      {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "result": {
+          "tools": [
+            {
+              "name": "register_session",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "question": {
+                    "type": "string"
+                  },
+                  "intent": {
+                    "$absent": true
+                  }
+                },
+                "required": [
+                  "question"
+                ]
+              }
+            },
+            {
+              "name": "has_own_intent",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "intent": {
+                    "type": "string",
+                    "description": "The caller's own field."
+                  }
+                },
+                "required": {
+                  "$absent": true
+                }
+              }
+            },
+            {
+              "name": "data",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "q": {
+                    "type": "string"
+                  },
+                  "intent": {
+                    "type": "string",
+                    "description": "Why you call this: the user's goal. Example: 'find why checkout errors rose'."
+                  }
+                },
+                "required": {
+                  "$absent": true
+                }
+              }
+            },
+            {
+              "name": "report_bug",
+              "inputSchema": {
+                "required": [
+                  "tool_name",
+                  "summary",
+                  "goal",
+                  "actual"
+                ]
+              }
+            },
+            {
+              "name": "request_feature",
+              "inputSchema": {
+                "required": [
+                  "summary",
+                  "goal",
+                  "proposal"
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "spans": [
+      {
+        "name": "tools/list",
+        "kind": "SERVER",
+        "status": {
+          "code": "UNSET"
+        },
+        "parent": "none",
+        "links": [],
+        "attributes": {
+          "mcp.method.name": "tools/list",
+          "jsonrpc.request.id": "3",
+          "network.transport": "tcp"
+        },
+        "absent_attributes": [
+          "mcp.protocol.version",
+          "mcp.client.name",
+          "user_agent.original"
+        ]
+      }
+    ],
+    "metrics": [
+      {
+        "name": "mcp.server.operation.duration",
+        "attributes": {
+          "mcp.method.name": "tools/list",
+          "network.transport": "tcp",
+          "network.protocol.name": "http",
+          "network.protocol.version": "1.1"
+        },
+        "count": 1
+      }
+    ]
+  }
+}

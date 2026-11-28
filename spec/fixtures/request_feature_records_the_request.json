@@ -1,0 +1,148 @@
+{
+  "$schema": "./fixture.schema.json",
+  "name": "request_feature_records_the_request",
+  "description": "A request_feature call records type feature_request, the feature kind as the category, and no tool_name when the agent gave none; the counter then has no gen_ai.feedback.tool.name.",
+  "side": "server",
+  "transport": {
+    "kind": "streamable_http",
+    "http": {
+      "headers": {
+        "mcp-protocol-version": "2025-11-25"
+      },
+      "http_version": "1.1"
+    }
+  },
+  "server": {
+    "tools": []
+  },
+  "exchange": [
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 18,
+        "method": "tools/call",
+        "params": {
+          "name": "request_feature",
+          "arguments": {
+            "kind": "new_tool",
+            "summary": "List the hosts of a service",
+            "goal": "Find the host of the slow pod",
+            "proposal": "list_hosts(service) returns host names",
+            "severity": "workaround"
+          }
+        }
+      },
+      "reply": null
+    }
+  ],
+  "expect": {
+    "handler_requests": [
+      null
+    ],
+    "replies": [
+      {
+        "jsonrpc": "2.0",
+        "id": 18,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": {
+                "$startsWith": "{\"report_id\":\""
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "spans": [
+      {
+        "name": "tools/call request_feature",
+        "kind": "SERVER",
+        "status": {
+          "code": "UNSET"
+        },
+        "parent": "none",
+        "attributes": {
+          "gen_ai.tool.name": "request_feature",
+          "gen_ai.operation.name": "execute_tool"
+        },
+        "absent_attributes": [
+          "mcp.client.name"
+        ]
+      },
+      {
+        "name": "execute_tool request_feature",
+        "kind": "INTERNAL",
+        "status": {
+          "code": "UNSET"
+        },
+        "parent": {
+          "span": "tools/call request_feature"
+        },
+        "attributes": {
+          "gen_ai.tool.name": "request_feature",
+          "gen_ai.feedback.id": {
+            "$regex": "^[0-9a-f]{32}$"
+          },
+          "gen_ai.feedback.type": "feature_request",
+          "gen_ai.feedback.category": "new_tool",
+          "gen_ai.feedback.severity": "workaround",
+          "gen_ai.feedback.summary": "List the hosts of a service",
+          "gen_ai.tool.call.intent": "Find the host of the slow pod",
+          "gen_ai.feedback.proposal": "list_hosts(service) returns host names"
+        },
+        "absent_attributes": [
+          "gen_ai.feedback.tool.name",
+          "mcp.client.name",
+          "gen_ai.feedback.actual",
+          "gen_ai.feedback.expected",
+          "gen_ai.feedback.tool.call.arguments"
+        ]
+      }
+    ],
+    "metrics": [
+      {
+        "name": "mcp.server.operation.duration",
+        "attributes": {
+          "mcp.method.name": "tools/call",
+          "gen_ai.tool.name": "request_feature",
+          "mcp.protocol.version": "2025-11-25",
+          "network.transport": "tcp",
+          "gen_ai.operation.name": "execute_tool",
+          "network.protocol.name": "http",
+          "network.protocol.version": "1.1"
+        },
+        "count": 1
+      },
+      {
+        "name": "gen_ai.feedback.reports",
+        "attributes": {
+          "gen_ai.feedback.type": "feature_request",
+          "gen_ai.feedback.category": "new_tool",
+          "gen_ai.feedback.severity": "workaround"
+        },
+        "value": 1
+      }
+    ],
+    "feedback_hook": [
+      {
+        "type": "feature_request",
+        "category": "new_tool",
+        "severity": "workaround",
+        "summary": "List the hosts of a service",
+        "intent": "Find the host of the slow pod",
+        "proposal": "list_hosts(service) returns host names",
+        "tool_name": {
+          "$absent": true
+        },
+        "client": {
+          "$absent": true
+        },
+        "trace_id": {
+          "$regex": "^[0-9a-f]{32}$"
+        }
+      }
+    ]
+  }
+}

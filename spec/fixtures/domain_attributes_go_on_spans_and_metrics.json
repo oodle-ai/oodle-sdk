@@ -1,0 +1,118 @@
+{
+  "$schema": "./fixture.schema.json",
+  "name": "domain_attributes_go_on_spans_and_metrics",
+  "description": "Domain attributes from the static map, the provider (which sees the request headers and the tool name) and the baggage of the message all go on the server span. Only the keys in metric_attributes reach the duration metric. The provider wins over baggage for example.plan, and baggage wins over the static map.",
+  "side": "server",
+  "transport": {
+    "kind": "streamable_http",
+    "http": {
+      "headers": {
+        "mcp-protocol-version": "2025-11-25",
+        "x-tenant": "acme"
+      },
+      "http_version": "1.1"
+    }
+  },
+  "config": {
+    "intent": false,
+    "feedback": false,
+    "attributes": {
+      "example.region": "eu",
+      "example.plan": "static-loses"
+    },
+    "attributes_provider": {
+      "example.tenant": {
+        "$header": "x-tenant"
+      },
+      "example.user": "alice",
+      "example.called": {
+        "$tool_name": true
+      },
+      "example.plan": "enterprise"
+    },
+    "baggage_attributes": [
+      "example.plan"
+    ],
+    "metric_attributes": [
+      "example.tenant"
+    ]
+  },
+  "server": {
+    "tools": [
+      {
+        "name": "get_weather",
+        "inputSchema": {
+          "type": "object"
+        }
+      }
+    ]
+  },
+  "exchange": [
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 30,
+        "method": "tools/call",
+        "params": {
+          "name": "get_weather",
+          "arguments": {
+            "location": "Paris"
+          },
+          "_meta": {
+            "traceparent": "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01",
+            "baggage": "example.plan=pro"
+          }
+        }
+      },
+      "reply": {
+        "jsonrpc": "2.0",
+        "id": 30,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Sunny"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "expect": {
+    "spans": [
+      {
+        "name": "tools/call get_weather",
+        "kind": "SERVER",
+        "status": {
+          "code": "UNSET"
+        },
+        "parent": "meta",
+        "attributes": {
+          "gen_ai.tool.name": "get_weather",
+          "example.region": "eu",
+          "example.tenant": "acme",
+          "example.user": "alice",
+          "example.called": "get_weather",
+          "example.plan": "enterprise"
+        }
+      }
+    ],
+    "metrics": [
+      {
+        "name": "mcp.server.operation.duration",
+        "attributes": {
+          "mcp.method.name": "tools/call",
+          "gen_ai.tool.name": "get_weather",
+          "mcp.protocol.version": "2025-11-25",
+          "network.transport": "tcp",
+          "example.tenant": "acme",
+          "gen_ai.operation.name": "execute_tool",
+          "network.protocol.name": "http",
+          "network.protocol.version": "1.1"
+        },
+        "count": 1
+      }
+    ],
+    "log": []
+  }
+}

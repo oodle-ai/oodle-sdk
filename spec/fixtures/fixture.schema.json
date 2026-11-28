@@ -1,0 +1,295 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/oodle-ai/oodle-sdk/spec/fixtures/fixture.schema.json",
+  "title": "Oodle SDK MCP golden fixture",
+  "type": "object",
+  "required": ["name", "description", "side", "transport", "exchange", "expect"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z0-9_]+$",
+      "description": "Equal to the file name without .json."
+    },
+    "description": { "type": "string" },
+    "rules": {
+      "type": "array",
+      "items": { "type": "string", "pattern": "^P[1-9]$" },
+      "description": "Propagation rule ids from spec/mcp/propagation.md that this fixture covers."
+    },
+    "side": { "enum": ["server", "client"] },
+    "transport": {
+      "type": "object",
+      "required": ["kind"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "enum": ["stdio", "streamable_http"] },
+        "http": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "headers": {
+              "type": "object",
+              "additionalProperties": { "type": "string" },
+              "description": "Request headers (server side) or response headers (client side), lowercase names."
+            },
+            "http_version": { "enum": ["1.1", "2"] },
+            "session_id": { "type": "string" },
+            "peer_address": { "type": "string", "description": "Server side: the address of the connection peer, when the transport gives it." },
+            "url": { "type": "string", "description": "Client side: the server URL." }
+          }
+        }
+      }
+    },
+    "config": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "capture_content": { "type": "boolean" },
+        "max_content_chars": { "type": "integer", "minimum": 16 },
+        "redact_keys": { "type": "array", "items": { "type": "string" } },
+        "keep_keys": { "type": "array", "items": { "type": "string" } },
+        "trace_notifications": { "type": "boolean" },
+        "augment_instructions": { "type": "boolean" },
+        "attributes": {
+          "type": "object",
+          "description": "Static domain attributes (spec/mcp/attributes.md, section 9).",
+          "additionalProperties": { "type": ["string", "number", "boolean", "array", "object"] }
+        },
+        "attributes_provider": {
+          "type": "object",
+          "description": "The harness installs a provider that returns this map. A value {\"$header\": name} reads that request header; {\"$meta\": key} reads params._meta[key]; {\"$tool_name\": true} gives the tool name the provider received. The special key \"$raise\" with an error class name makes the provider raise; \"$return\" with any value makes it return that value instead of a map.",
+          "additionalProperties": true
+        },
+        "baggage_attributes": { "type": "array", "items": { "type": "string" } },
+        "metric_attributes": { "type": "array", "items": { "type": "string" } },
+        "intent": {
+          "oneOf": [
+            { "type": "boolean" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "property": { "type": "string" },
+                "description": { "type": "string" },
+                "exclude_tools": { "type": "array", "items": { "type": "string" } },
+                "recover_from_json_args": { "type": "array", "items": { "type": "string" } }
+              }
+            }
+          ]
+        },
+        "feedback": {
+          "oneOf": [
+            { "type": "boolean" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "report_bug": { "oneOf": [{ "type": "boolean" }, { "type": "string" }], "description": "false turns the tool off; a string renames it." },
+                "request_feature": { "oneOf": [{ "type": "boolean" }, { "type": "string" }] },
+                "bug_hint": { "type": "boolean" },
+                "team": { "type": "string" },
+                "log_reports": { "type": "boolean" }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "server": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "What the server registered. The names feed the cardinality guard; the tools list is the listing the library produces for tools/list.",
+      "properties": {
+        "instructions": { "type": "string" },
+        "tools": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "inputSchema"],
+            "properties": {
+              "name": { "type": "string" },
+              "description": { "type": "string" },
+              "inputSchema": { "type": "object" }
+            }
+          }
+        },
+        "prompts": {
+          "type": "array",
+          "items": { "type": "object", "required": ["name"], "properties": { "name": { "type": "string" } } }
+        },
+        "resources": {
+          "type": "array",
+          "items": { "type": "object", "required": ["uri"], "properties": { "uri": { "type": "string" } } }
+        }
+      }
+    },
+    "ambient": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The context current when the message arrives (the HTTP server span, or the caller's span on the client side), as W3C header values.",
+      "properties": {
+        "traceparent": { "type": "string" },
+        "tracestate": { "type": "string" },
+        "baggage": { "type": "string" }
+      }
+    },
+    "exchange": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["request"],
+        "additionalProperties": false,
+        "properties": {
+          "request": {
+            "type": "object",
+            "description": "Server side: the message the client sent. Client side: the message the application asked to send. A JSON-RPC batch is an array of such items, one exchange entry each, in order, with the same `batch` id.",
+            "required": ["jsonrpc", "method"]
+          },
+          "batch": {
+            "type": "string",
+            "description": "Items with the same id arrived in one JSON-RPC batch, so they share one HTTP request and one ambient context. Only protocol revisions up to 2025-03-26 send batches; 2025-06-18 removed them."
+          },
+          "http": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "Server side: HTTP facts of the request that carried this item, when they differ from transport.http. A header given here replaces the header of the same name.",
+            "properties": {
+              "headers": { "type": "object", "additionalProperties": { "type": "string" } },
+              "peer_address": { "type": "string" }
+            }
+          },
+          "reply": {
+            "description": "Server side: what the library or handler answered for the rewritten request; null when nothing came back (a notification) or when the core answers itself (feedback tools). Client side: what the server answered. A transport failure on the client side is an object with 'transport_error': {'type': ..., 'message': ...} or 'http_status': n.",
+            "type": ["object", "null"]
+          }
+        }
+      }
+    },
+    "expect": {
+      "type": "object",
+      "required": ["spans", "metrics"],
+      "additionalProperties": false,
+      "properties": {
+        "handler_requests": {
+          "type": "array",
+          "description": "Server side, index-aligned with exchange: the request the handler receives, or null when not dispatched.",
+          "items": { "type": ["object", "null"] }
+        },
+        "sent_requests": {
+          "type": "array",
+          "description": "Client side, index-aligned with exchange: the message on the wire.",
+          "items": { "type": "object" }
+        },
+        "replies": {
+          "type": "array",
+          "description": "Index-aligned with exchange: the reply the client (server side) or the caller (client side) receives, or null.",
+          "items": { "type": ["object", "null"] }
+        },
+        "handler_context": {
+          "type": "array",
+          "description": "Server side, index-aligned with exchange: what the handler sees in its context while it runs, or null when not dispatched.",
+          "items": {
+            "type": ["object", "null"],
+            "additionalProperties": false,
+            "properties": {
+              "baggage": { "type": "object", "additionalProperties": { "type": "string" } },
+              "current_span": { "type": "string", "description": "The name of the expected span that is current in the handler." },
+              "trace_id": { "description": "The trace id of the current span in the handler, as 32 hex characters or a matcher. Use it when the span is not exported (an unsampled parent)." }
+            }
+          }
+        },
+        "spans": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/Span" }
+        },
+        "metrics": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/Metric" }
+        },
+        "log": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["logger", "contains"],
+            "additionalProperties": false,
+            "properties": {
+              "logger": { "type": "string" },
+              "level": { "enum": ["INFO", "WARNING", "ERROR"] },
+              "contains": { "type": "array", "items": { "type": "string" } }
+            }
+          }
+        },
+        "feedback_hook": {
+          "type": "array",
+          "description": "Each call of on_feedback, in order; structural match on the Report of spec/mcp/feedback.schema.json.",
+          "items": { "type": "object" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "Span": {
+      "type": "object",
+      "required": ["name", "kind", "status", "attributes"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string" },
+        "kind": { "enum": ["SERVER", "CLIENT", "INTERNAL"] },
+        "status": {
+          "type": "object",
+          "required": ["code"],
+          "additionalProperties": false,
+          "properties": {
+            "code": { "enum": ["UNSET", "OK", "ERROR"] },
+            "description": {}
+          }
+        },
+        "parent": {
+          "oneOf": [
+            { "enum": ["none", "ambient", "http", "meta"] },
+            {
+              "type": "object",
+              "required": ["span"],
+              "additionalProperties": false,
+              "properties": { "span": { "type": "string" } }
+            }
+          ]
+        },
+        "trace_id": {},
+        "links": {
+          "type": "array",
+          "items": { "enum": ["ambient", "http", "meta"] }
+        },
+        "attributes": { "type": "object" },
+        "absent_attributes": { "type": "array", "items": { "type": "string" } },
+        "events": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name"],
+            "additionalProperties": false,
+            "properties": {
+              "name": { "type": "string" },
+              "attributes": { "type": "object" }
+            }
+          }
+        }
+      }
+    },
+    "Metric": {
+      "type": "object",
+      "required": ["name", "attributes"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string" },
+        "attributes": { "type": "object" },
+        "count": { "type": "integer", "minimum": 0 },
+        "value": { "type": "number" }
+      },
+      "oneOf": [{ "required": ["count"] }, { "required": ["value"] }]
+    }
+  }
+}

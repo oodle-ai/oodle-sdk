@@ -1,0 +1,140 @@
+{
+  "$schema": "./fixture.schema.json",
+  "name": "tools_call_client_address_falls_back",
+  "description": "client.address comes from the first X-Forwarded-For hop, else from the first for= of a Forwarded header, else from the peer address of the connection. client.port is never set.",
+  "side": "server",
+  "transport": {
+    "kind": "streamable_http",
+    "http": {
+      "headers": {
+        "mcp-protocol-version": "2025-11-25"
+      },
+      "http_version": "1.1",
+      "peer_address": "10.0.0.9"
+    }
+  },
+  "config": {
+    "intent": false,
+    "feedback": false
+  },
+  "server": {
+    "tools": []
+  },
+  "exchange": [
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 46,
+        "method": "tools/list"
+      },
+      "http": {
+        "headers": {
+          "x-forwarded-for": "203.0.113.7, 10.0.0.1",
+          "forwarded": "for=198.51.100.2"
+        }
+      },
+      "reply": {
+        "jsonrpc": "2.0",
+        "id": 46,
+        "result": {
+          "tools": []
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 47,
+        "method": "tools/list"
+      },
+      "http": {
+        "headers": {
+          "forwarded": "for=\"[2001:db8::1]:4711\";proto=https, for=198.51.100.2"
+        }
+      },
+      "reply": {
+        "jsonrpc": "2.0",
+        "id": 47,
+        "result": {
+          "tools": []
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 48,
+        "method": "tools/list"
+      },
+      "reply": {
+        "jsonrpc": "2.0",
+        "id": 48,
+        "result": {
+          "tools": []
+        }
+      }
+    }
+  ],
+  "expect": {
+    "spans": [
+      {
+        "name": "tools/list",
+        "kind": "SERVER",
+        "status": {
+          "code": "UNSET"
+        },
+        "parent": "none",
+        "attributes": {
+          "jsonrpc.request.id": "46",
+          "client.address": "203.0.113.7"
+        },
+        "absent_attributes": [
+          "client.port"
+        ]
+      },
+      {
+        "name": "tools/list",
+        "kind": "SERVER",
+        "status": {
+          "code": "UNSET"
+        },
+        "parent": "none",
+        "attributes": {
+          "jsonrpc.request.id": "47",
+          "client.address": "2001:db8::1"
+        },
+        "absent_attributes": [
+          "client.port"
+        ]
+      },
+      {
+        "name": "tools/list",
+        "kind": "SERVER",
+        "status": {
+          "code": "UNSET"
+        },
+        "parent": "none",
+        "attributes": {
+          "jsonrpc.request.id": "48",
+          "client.address": "10.0.0.9"
+        },
+        "absent_attributes": [
+          "client.port"
+        ]
+      }
+    ],
+    "metrics": [
+      {
+        "name": "mcp.server.operation.duration",
+        "attributes": {
+          "mcp.method.name": "tools/list",
+          "mcp.protocol.version": "2025-11-25",
+          "network.transport": "tcp",
+          "network.protocol.name": "http",
+          "network.protocol.version": "1.1"
+        },
+        "count": 3
+      }
+    ]
+  }
+}

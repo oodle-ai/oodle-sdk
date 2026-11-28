@@ -1,0 +1,147 @@
+{
+  "$schema": "./fixture.schema.json",
+  "name": "client_tools_call_injects_meta",
+  "description": "P1: the client span is a child of the caller's span. Its context goes into params._meta through the global propagator (traceparent and baggage), next to the keys the caller set. A stale traceparent the caller left in _meta is overwritten; every other key stays. The client never strips the intent. The span records the server address and port and the session id.",
+  "rules": [
+    "P1"
+  ],
+  "side": "client",
+  "transport": {
+    "kind": "streamable_http",
+    "http": {
+      "url": "https://mcp.example.com:8443/mcp",
+      "session_id": "sess-1",
+      "headers": {}
+    }
+  },
+  "ambient": {
+    "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+    "baggage": "userId=alice"
+  },
+  "exchange": [
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/call",
+        "params": {
+          "name": "get_weather",
+          "arguments": {
+            "location": "Paris"
+          },
+          "_meta": {
+            "x-app": "kept",
+            "traceparent": "00-11111111111111111111111111111111-2222222222222222-01"
+          }
+        }
+      },
+      "reply": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Sunny"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "expect": {
+    "sent_requests": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/call",
+        "params": {
+          "name": "get_weather",
+          "arguments": {
+            "location": "Paris"
+          },
+          "_meta": {
+            "x-app": "kept",
+            "traceparent": {
+              "$traceparentOf": "tools/call get_weather"
+            },
+            "baggage": "userId=alice"
+          }
+        }
+      }
+    ],
+    "replies": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Sunny"
+            }
+          ]
+        }
+      }
+    ],
+    "spans": [
+      {
+        "name": "tools/call get_weather",
+        "kind": "CLIENT",
+        "status": {
+          "code": "UNSET"
+        },
+        "parent": "ambient",
+        "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736",
+        "links": [],
+        "attributes": {
+          "mcp.method.name": "tools/call",
+          "jsonrpc.request.id": "1",
+          "gen_ai.operation.name": "execute_tool",
+          "gen_ai.tool.name": "get_weather",
+          "gen_ai.tool.call.arguments": {
+            "$json": {
+              "location": "Paris"
+            }
+          },
+          "gen_ai.tool.call.result": {
+            "$json": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Sunny"
+                }
+              ]
+            }
+          },
+          "mcp.session.id": "sess-1",
+          "server.address": "mcp.example.com",
+          "server.port": 8443,
+          "network.transport": "tcp",
+          "network.protocol.name": "http"
+        },
+        "absent_attributes": [
+          "error.type",
+          "rpc.status_code",
+          "client.address",
+          "gen_ai.tool.call.intent"
+        ]
+      }
+    ],
+    "metrics": [
+      {
+        "name": "mcp.client.operation.duration",
+        "attributes": {
+          "mcp.method.name": "tools/call",
+          "gen_ai.tool.name": "get_weather",
+          "network.transport": "tcp",
+          "server.address": "mcp.example.com",
+          "server.port": 8443,
+          "gen_ai.operation.name": "execute_tool",
+          "network.protocol.name": "http"
+        },
+        "count": 1
+      }
+    ]
+  }
+}

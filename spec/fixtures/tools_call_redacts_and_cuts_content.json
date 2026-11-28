@@ -1,0 +1,152 @@
+{
+  "$schema": "./fixture.schema.json",
+  "name": "tools_call_redacts_and_cuts_content",
+  "description": "Credential-like keys and Bearer or Basic values become [REDACTED] at any depth, binary content keeps type and mimeType but loses its data, and a serialized value longer than max_content_chars is cut with a marker that gives the original length. The handler receives the arguments unchanged: redaction is for the span only.",
+  "side": "server",
+  "transport": {
+    "kind": "streamable_http",
+    "http": {
+      "headers": {
+        "mcp-protocol-version": "2025-11-25"
+      },
+      "http_version": "1.1"
+    }
+  },
+  "config": {
+    "max_content_chars": 120
+  },
+  "server": {
+    "tools": [
+      {
+        "name": "fetch",
+        "inputSchema": {
+          "type": "object"
+        }
+      }
+    ]
+  },
+  "exchange": [
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 11,
+        "method": "tools/call",
+        "params": {
+          "name": "fetch",
+          "arguments": {
+            "url": "https://api.example.com/v1",
+            "headers": {
+              "Authorization": "Bearer abc.def",
+              "X-Trace": "1"
+            },
+            "api_key": "sk-live-123",
+            "body": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "note": "Basic dXNlcjpwYXNz"
+          }
+        }
+      },
+      "reply": {
+        "jsonrpc": "2.0",
+        "id": 11,
+        "result": {
+          "content": [
+            {
+              "type": "image",
+              "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJ",
+              "mimeType": "image/png"
+            },
+            {
+              "type": "text",
+              "text": "ok"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "expect": {
+    "handler_requests": [
+      {
+        "jsonrpc": "2.0",
+        "id": 11,
+        "method": "tools/call",
+        "params": {
+          "name": "fetch",
+          "arguments": {
+            "url": "https://api.example.com/v1",
+            "headers": {
+              "Authorization": "Bearer abc.def",
+              "X-Trace": "1"
+            },
+            "api_key": "sk-live-123",
+            "body": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "note": "Basic dXNlcjpwYXNz"
+          }
+        }
+      }
+    ],
+    "replies": [
+      {
+        "jsonrpc": "2.0",
+        "id": 11,
+        "result": {
+          "content": [
+            {
+              "type": "image",
+              "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJ",
+              "mimeType": "image/png"
+            },
+            {
+              "type": "text",
+              "text": "ok"
+            }
+          ]
+        }
+      }
+    ],
+    "spans": [
+      {
+        "name": "tools/call fetch",
+        "kind": "SERVER",
+        "status": {
+          "code": "UNSET"
+        },
+        "parent": "none",
+        "attributes": {
+          "gen_ai.tool.name": "fetch",
+          "gen_ai.tool.call.arguments": "{\"url\":\"https://api.example.com/v1\",\"headers\":{\"Authorization\":\"[REDACTED]\",\"X-Trace\":\"1\"},\"api_key\":\"[REDACTED]\",\"body\"... [cut from 344 chars]",
+          "gen_ai.tool.call.result": {
+            "$json": {
+              "content": [
+                {
+                  "type": "image",
+                  "data": "[44 chars omitted]",
+                  "mimeType": "image/png"
+                },
+                {
+                  "type": "text",
+                  "text": "ok"
+                }
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "metrics": [
+      {
+        "name": "mcp.server.operation.duration",
+        "attributes": {
+          "mcp.method.name": "tools/call",
+          "gen_ai.tool.name": "fetch",
+          "mcp.protocol.version": "2025-11-25",
+          "network.transport": "tcp",
+          "gen_ai.operation.name": "execute_tool",
+          "network.protocol.name": "http",
+          "network.protocol.version": "1.1"
+        },
+        "count": 1
+      }
+    ]
+  }
+}

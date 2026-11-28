@@ -1,0 +1,295 @@
+{
+  "$schema": "./fixture.schema.json",
+  "name": "tools_list_adds_intent_and_feedback_tools",
+  "description": "A tools/list result gets the optional intent property on each tool, as the last property and never in required, and the two feedback tools appended after the server's tools. The client is named from the User-Agent.",
+  "side": "server",
+  "transport": {
+    "kind": "streamable_http",
+    "http": {
+      "headers": {
+        "user-agent": "claude-code/2.1.283 (sdk-cli)",
+        "mcp-protocol-version": "2025-11-25"
+      },
+      "http_version": "2"
+    }
+  },
+  "server": {
+    "tools": [
+      {
+        "name": "get_weather",
+        "description": "Current weather for a city.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "location": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "location"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "echo",
+        "inputSchema": {
+          "type": "object"
+        }
+      }
+    ]
+  },
+  "exchange": [
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "tools/list",
+        "params": {}
+      },
+      "reply": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "result": {
+          "tools": [
+            {
+              "name": "get_weather",
+              "description": "Current weather for a city.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "location": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "location"
+                ],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "echo",
+              "inputSchema": {
+                "type": "object"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "expect": {
+    "handler_requests": [
+      {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "tools/list"
+      }
+    ],
+    "replies": [
+      {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "result": {
+          "tools": [
+            {
+              "name": "get_weather",
+              "description": "Current weather for a city.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "location": {
+                    "type": "string"
+                  },
+                  "intent": {
+                    "type": "string",
+                    "description": "Why you call this: the user's goal. Example: 'find why checkout errors rose'."
+                  }
+                },
+                "required": [
+                  "location"
+                ],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "echo",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "intent": {
+                    "type": "string",
+                    "description": "Why you call this: the user's goal. Example: 'find why checkout errors rose'."
+                  }
+                },
+                "required": {
+                  "$absent": true
+                }
+              }
+            },
+            {
+              "name": "report_bug",
+              "description": "Tell the maintainers of this server about a bug in a tool: an error that you did not cause, a wrong or confusing result, or a description that made you call a tool incorrectly. Not for your own argument mistakes or for queries that found no data. One report for each bug. Returns at once.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "tool_name": {
+                    "type": "string",
+                    "description": "Exact name of the tool, or 'none'."
+                  },
+                  "summary": {
+                    "type": "string",
+                    "description": "The bug in one sentence."
+                  },
+                  "goal": {
+                    "type": "string",
+                    "description": "What the user asked you to do, and the step you were on."
+                  },
+                  "actual": {
+                    "type": "string",
+                    "description": "What happened. Copy error text exactly."
+                  },
+                  "expected": {
+                    "type": "string",
+                    "default": "",
+                    "description": "What you expected."
+                  },
+                  "arguments": {
+                    "type": "string",
+                    "default": "",
+                    "description": "Exact JSON arguments of the call that failed."
+                  },
+                  "workaround": {
+                    "type": "string",
+                    "default": "",
+                    "description": "What you did instead."
+                  },
+                  "category": {
+                    "type": "string",
+                    "default": "error",
+                    "description": "One of: error, wrong_result, confusing_output, bad_description (the tool text or schema made you call it incorrectly), slow, other."
+                  },
+                  "severity": {
+                    "type": "string",
+                    "default": "workaround",
+                    "description": "blocked: you cannot finish the task. workaround: you found another way. minor: it only slowed you down."
+                  },
+                  "model": {
+                    "type": "string",
+                    "default": "",
+                    "description": "Your model name, if you know it."
+                  },
+                  "intent": {
+                    "$absent": true
+                  }
+                },
+                "required": [
+                  "tool_name",
+                  "summary",
+                  "goal",
+                  "actual"
+                ]
+              }
+            },
+            {
+              "name": "request_feature",
+              "description": "Tell the maintainers of this server what tool, skill or tool feature you needed: no tool could do a step, you combined many calls to get one answer, or a tool lacks a parameter or field. One request for each feature. Returns at once.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "summary": {
+                    "type": "string",
+                    "description": "The feature in one sentence."
+                  },
+                  "goal": {
+                    "type": "string",
+                    "description": "What the user asked you to do, and the step you were on."
+                  },
+                  "proposal": {
+                    "type": "string",
+                    "description": "What would have helped. For a tool: name, inputs, output and an example call."
+                  },
+                  "workaround": {
+                    "type": "string",
+                    "default": "",
+                    "description": "What you did instead, for example the calls you combined."
+                  },
+                  "tool_name": {
+                    "type": "string",
+                    "default": "",
+                    "description": "Exact name of the tool to change, if any."
+                  },
+                  "kind": {
+                    "type": "string",
+                    "default": "other",
+                    "description": "One of: new_tool, tool_change (a new parameter, filter or output field), new_skill, documentation, other."
+                  },
+                  "severity": {
+                    "type": "string",
+                    "default": "workaround",
+                    "description": "blocked: you cannot finish the task. workaround: you found another way. minor: it only slowed you down."
+                  },
+                  "model": {
+                    "type": "string",
+                    "default": "",
+                    "description": "Your model name, if you know it."
+                  },
+                  "intent": {
+                    "$absent": true
+                  }
+                },
+                "required": [
+                  "summary",
+                  "goal",
+                  "proposal"
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "spans": [
+      {
+        "name": "tools/list",
+        "kind": "SERVER",
+        "status": {
+          "code": "UNSET"
+        },
+        "parent": "none",
+        "links": [],
+        "attributes": {
+          "mcp.method.name": "tools/list",
+          "jsonrpc.request.id": "2",
+          "mcp.protocol.version": "2025-11-25",
+          "mcp.client.name": "claude-code",
+          "mcp.client.version": "2.1.283",
+          "user_agent.original": "claude-code/2.1.283 (sdk-cli)",
+          "network.transport": "tcp",
+          "network.protocol.name": "http",
+          "network.protocol.version": "2"
+        },
+        "absent_attributes": [
+          "gen_ai.operation.name",
+          "gen_ai.tool.name",
+          "error.type",
+          "rpc.status_code"
+        ]
+      }
+    ],
+    "metrics": [
+      {
+        "name": "mcp.server.operation.duration",
+        "attributes": {
+          "mcp.method.name": "tools/list",
+          "mcp.protocol.version": "2025-11-25",
+          "network.transport": "tcp",
+          "network.protocol.name": "http",
+          "network.protocol.version": "2"
+        },
+        "count": 1
+      }
+    ]
+  }
+}

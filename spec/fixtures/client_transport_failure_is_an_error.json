@@ -1,0 +1,101 @@
+{
+  "$schema": "./fixture.schema.json",
+  "name": "client_transport_failure_is_an_error",
+  "description": "On the client side, an HTTP response that ends the request without a JSON-RPC message gives error.type equal to the HTTP status code, and a transport exception gives its class name. Neither sets rpc.status_code.",
+  "side": "client",
+  "transport": {
+    "kind": "streamable_http",
+    "http": {
+      "url": "http://localhost:8000/mcp",
+      "headers": {}
+    }
+  },
+  "exchange": [
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "tools/list"
+      },
+      "reply": {
+        "http_status": 503
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "method": "tools/list"
+      },
+      "reply": {
+        "transport_error": {
+          "type": "TimeoutError",
+          "message": "timed out"
+        }
+      }
+    }
+  ],
+  "expect": {
+    "spans": [
+      {
+        "name": "tools/list",
+        "kind": "CLIENT",
+        "status": {
+          "code": "ERROR"
+        },
+        "parent": "none",
+        "attributes": {
+          "jsonrpc.request.id": "2",
+          "error.type": "503",
+          "server.address": "localhost",
+          "server.port": 8000
+        },
+        "absent_attributes": [
+          "rpc.status_code"
+        ]
+      },
+      {
+        "name": "tools/list",
+        "kind": "CLIENT",
+        "status": {
+          "code": "ERROR",
+          "description": "timed out"
+        },
+        "parent": "none",
+        "attributes": {
+          "jsonrpc.request.id": "3",
+          "error.type": "TimeoutError"
+        },
+        "absent_attributes": [
+          "rpc.status_code"
+        ]
+      }
+    ],
+    "metrics": [
+      {
+        "name": "mcp.client.operation.duration",
+        "attributes": {
+          "mcp.method.name": "tools/list",
+          "error.type": "503",
+          "network.transport": "tcp",
+          "server.address": "localhost",
+          "server.port": 8000,
+          "network.protocol.name": "http"
+        },
+        "count": 1
+      },
+      {
+        "name": "mcp.client.operation.duration",
+        "attributes": {
+          "mcp.method.name": "tools/list",
+          "error.type": "TimeoutError",
+          "network.transport": "tcp",
+          "server.address": "localhost",
+          "server.port": 8000,
+          "network.protocol.name": "http"
+        },
+        "count": 1
+      }
+    ]
+  }
+}
