@@ -144,6 +144,7 @@ export const METHOD_TOOLS_CALL = "tools/call";
 export const METHOD_PROMPTS_LIST = "prompts/list";
 export const METHOD_PROMPTS_GET = "prompts/get";
 export const METHOD_RESOURCES_READ = "resources/read";
+export const METHOD_CANCELLED = "notifications/cancelled";
 export const KNOWN_METHODS: ReadonlySet<string> = new Set([
   "completion/complete",
   "elicitation/create",

@@ -11,11 +11,21 @@
 
 import {
   context,
+  propagation,
   SpanKind,
   SpanStatusCode,
+  type TextMapGetter,
+  type TextMapPropagator,
+  type TextMapSetter,
+  TraceFlags,
   type TracerProvider,
   trace,
 } from "@opentelemetry/api";
+import {
+  CompositePropagator,
+  W3CBaggagePropagator,
+  W3CTraceContextPropagator,
+} from "@opentelemetry/core";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { setLogSink } from "../../src/core/logging.js";
 import {
@@ -46,6 +56,18 @@ export interface ClientLike {
   close(): Promise<void>;
 }
 
+export type ToolCallParams = { name: string; arguments: Record<string, unknown> };
+
+/** A streamable HTTP server transport driven with web-standard requests. */
+export interface WebTransportLike {
+  handleRequest(request: Request): Promise<Response>;
+}
+
+export interface WebTransportOptions {
+  sessionIdGenerator: (() => string) | undefined;
+  enableJsonResponse: boolean;
+}
+
 export interface ServerHandle {
   /** The object a user holds: `McpServer`. */
   high: object;
@@ -61,6 +83,13 @@ export interface LiveLib {
   makeServer(tracerProvider: TracerProvider): ServerHandle;
   makeClient(): ClientLike;
   pair(): [unknown, unknown];
+  webTransport(options: WebTransportOptions): WebTransportLike;
+  /** `callTool` with request options; the position of the options differs per library. */
+  callToolWith(
+    client: ClientLike,
+    params: ToolCallParams,
+    signal: AbortSignal,
+  ): Promise<unknown>;
   /** The module namespaces that export `Server` and `Client`, for the zero-code mode. */
   serverModule: unknown;
   clientModule: unknown;
@@ -150,6 +179,85 @@ function textOf(result: unknown): string {
 
 async function settled(): Promise<void> {
   await new Promise<void>((resolve) => setImmediate(resolve));
+}
+
+const TRACE_A = "4bf92f3577b34da6a3ce929d0e0e4736";
+const SPAN_A = "00f067aa0ba902b7";
+const TRACE_B = "0af7651916cd43dd8448eb211c80319c";
+const SPAN_B = "b7ad6b7169203331";
+
+interface RawReply {
+  status: number;
+  json: { result?: Record<string, unknown> } | undefined;
+  sessionId: string | undefined;
+}
+
+/** One raw JSON-RPC POST to a streamable HTTP transport, as an HTTP client sends it. */
+async function post(
+  transport: WebTransportLike,
+  body: unknown,
+  headers: Record<string, string>,
+): Promise<RawReply> {
+  const response = await transport.handleRequest(
+    new Request("http://mcp.test/mcp", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        accept: "application/json, text/event-stream",
+        ...headers,
+      },
+      body: JSON.stringify(body),
+    }),
+  );
+  const text = await response.text();
+  return {
+    status: response.status,
+    json: text ? (JSON.parse(text) as RawReply["json"]) : undefined,
+    sessionId: response.headers.get("mcp-session-id") ?? undefined,
+  };
+}
+
+type Ctx = Parameters<TextMapPropagator["inject"]>[0];
+
+/** A propagator with a key of its own: proves that the SDK uses the configured one. */
+class ColonPropagator implements TextMapPropagator {
+  inject(ctx: Ctx, carrier: unknown, setter: TextMapSetter) {
+    const span = trace.getSpanContext(ctx);
+    if (span !== undefined) {
+      setter.set(carrier, "tp", `${span.traceId}:${span.spanId}`);
+    }
+  }
+
+  extract(ctx: Ctx, carrier: unknown, getter: TextMapGetter) {
+    const raw = getter.get(carrier, "tp");
+    const value = Array.isArray(raw) ? raw[0] : raw;
+    if (typeof value !== "string") {
+      return ctx;
+    }
+    const [traceId, spanId] = value.split(":");
+    if (traceId === undefined || spanId === undefined) {
+      return ctx;
+    }
+    return trace.setSpanContext(ctx, {
+      traceId,
+      spanId,
+      traceFlags: TraceFlags.SAMPLED,
+      isRemote: true,
+    });
+  }
+
+  fields() {
+    return ["tp"];
+  }
+}
+
+function restoreDefaultPropagator(): void {
+  propagation.disable();
+  propagation.setGlobalPropagator(
+    new CompositePropagator({
+      propagators: [new W3CTraceContextPropagator(), new W3CBaggagePropagator()],
+    }),
+  );
 }
 
 export function liveSuite(lib: LiveLib): void {
@@ -450,6 +558,203 @@ export function liveSuite(lib: LiveLib): void {
       const span = telemetry.spanOfKind("tools/call add", "SERVER");
       expect(span.attributes["gen_ai.tool.call.intent"]).toBe("mine");
       instrumentation.disable();
+    });
+    test("a cancelled request ends its span", async () => {
+      const server = lib.makeServer(telemetry.tracerProvider);
+      const client = lib.makeClient();
+      instrumentMcpServer(server.high, {}, providers());
+      instrumentMcpClient(client, {}, providers());
+      const close = await connected(server, client);
+      const controller = new AbortController();
+      const pending = lib.callToolWith(
+        client,
+        { name: "wait", arguments: { tag: "cancel" } },
+        controller.signal,
+      );
+      await server.waitUntilInside("cancel");
+      controller.abort(new Error("the caller gave up"));
+      await expect(pending).rejects.toThrow();
+      await settled();
+      server.release();
+      await close();
+      const serverSpan = telemetry.spanOfKind("tools/call wait", "SERVER");
+      expect(serverSpan.status.code).toBe(SpanStatusCode.ERROR);
+      expect(serverSpan.attributes["error.type"]).toBe("Cancelled");
+      const clientSpan = telemetry.spanOfKind("tools/call wait", "CLIENT");
+      expect(clientSpan.status.code).toBe(SpanStatusCode.ERROR);
+    });
+
+    test("a request in flight when the connection closes ends its span", async () => {
+      const server = lib.makeServer(telemetry.tracerProvider);
+      const client = lib.makeClient();
+      instrumentMcpServer(server.high, {}, providers());
+      const close = await connected(server, client);
+      // The rejection comes during `close()`; a handler must be there first.
+      const pending = client
+        .callTool({ name: "wait", arguments: { tag: "close" } })
+        .catch(() => undefined);
+      await server.waitUntilInside("close");
+      await close();
+      await pending;
+      server.release();
+      await settled();
+      const serverSpan = telemetry.spanOfKind("tools/call wait", "SERVER");
+      expect(serverSpan.status.code).toBe(SpanStatusCode.ERROR);
+      expect(serverSpan.attributes["error.type"]).toBe("Error");
+      expect(await telemetry.metricPoints("mcp.server.session.duration")).toHaveLength(1);
+    });
+
+    test("re-instrumenting a connected server after uninstrument traces the next call", async () => {
+      const server = lib.makeServer(telemetry.tracerProvider);
+      const client = lib.makeClient();
+      instrumentMcpServer(server.high, {}, providers());
+      const close = await connected(server, client);
+      await client.callTool({ name: "add", arguments: { a: 1, b: 1 } });
+      uninstrumentMcp();
+      instrumentMcpServer(server.high, {}, providers());
+      await client.callTool({ name: "add", arguments: { a: 2, b: 2 } });
+      const listed = (await client.listTools()) as { tools: Array<{ name: string }> };
+      await close();
+      expect(listed.tools.map((t) => t.name)).toContain("report_bug");
+      const spans = telemetry
+        .spansNamed("tools/call add")
+        .filter((s) => s.kind === SpanKind.SERVER);
+      expect(spans).toHaveLength(2);
+      expect(spans.every((s) => s.status.code !== SpanStatusCode.ERROR)).toBe(true);
+      expect(await telemetry.metricPoints("mcp.server.session.duration")).toHaveLength(1);
+    });
+
+    test("streamable HTTP: each request takes its own HTTP parent, a stateful session ignores the ambient context (P3), and the HTTP facts reach the span", async () => {
+      const server = lib.makeServer(telemetry.tracerProvider);
+      instrumentMcpServer(
+        server.high,
+        {
+          attributesProvider: (request) => ({
+            "example.tenant": request.headers["x-tenant"] ?? "none",
+          }),
+        },
+        providers(),
+      );
+      const transport = lib.webTransport({
+        sessionIdGenerator: () => "session-1",
+        enableJsonResponse: true,
+      });
+      await server.connect(transport);
+      const init = await post(
+        transport,
+        {
+          jsonrpc: "2.0",
+          id: 1,
+          method: "initialize",
+          params: {
+            protocolVersion: "2025-06-18",
+            capabilities: {},
+            clientInfo: { name: "raw", version: "0" },
+          },
+        },
+        { "user-agent": "raw-test/1", "x-forwarded-for": "203.0.113.7, 10.0.0.1" },
+      );
+      expect(init.status).toBe(200);
+      expect(init.sessionId).toBe("session-1");
+      const common = {
+        "mcp-session-id": "session-1",
+        "mcp-protocol-version": String(init.json?.result?.protocolVersion),
+      };
+      await post(
+        transport,
+        { jsonrpc: "2.0", method: "notifications/initialized" },
+        common,
+      );
+      const call = (id: number) => ({
+        jsonrpc: "2.0",
+        id,
+        method: "tools/call",
+        params: { name: "add", arguments: { a: id, b: 1 } },
+      });
+      const tracer = telemetry.tracerProvider.getTracer("test");
+      const ambient = tracer.startSpan("ambient");
+      await context.with(trace.setSpan(context.active(), ambient), async () => {
+        await post(transport, call(2), {
+          ...common,
+          traceparent: `00-${TRACE_A}-${SPAN_A}-01`,
+          "x-tenant": "acme",
+        });
+        await post(transport, call(3), {
+          ...common,
+          traceparent: `00-${TRACE_B}-${SPAN_B}-01`,
+          "x-tenant": "globex",
+        });
+        await post(transport, call(4), common);
+      });
+      ambient.end();
+      await server.close();
+
+      const calls = telemetry
+        .spansNamed("tools/call add")
+        .filter((s) => s.kind === SpanKind.SERVER);
+      expect(calls).toHaveLength(3);
+      const [first, second, third] = calls;
+      expect(first?.spanContext().traceId).toBe(TRACE_A);
+      expect(first?.parentSpanContext?.spanId).toBe(SPAN_A);
+      expect(second?.spanContext().traceId).toBe(TRACE_B);
+      expect(second?.parentSpanContext?.spanId).toBe(SPAN_B);
+      // No header and no `_meta` on a stateful session: a new root, not the
+      // ambient span of the process.
+      expect(third?.parentSpanContext).toBeUndefined();
+      expect(third?.spanContext().traceId).not.toBe(ambient.spanContext().traceId);
+      expect(calls.map((s) => s.attributes["example.tenant"])).toEqual([
+        "acme",
+        "globex",
+        "none",
+      ]);
+      for (const span of calls) {
+        expect(span.attributes["mcp.session.id"]).toBe("session-1");
+        expect(span.attributes["network.transport"]).toBe("tcp");
+      }
+      const initSpan = telemetry.spanOfKind("initialize", "SERVER");
+      expect(initSpan.attributes["client.address"]).toBe("203.0.113.7");
+      expect(initSpan.attributes["user_agent.original"]).toBe("raw-test/1");
+    });
+
+    test("a custom propagator carries the context (P1)", async () => {
+      propagation.disable();
+      propagation.setGlobalPropagator(new ColonPropagator());
+      try {
+        const server = lib.makeServer(telemetry.tracerProvider);
+        const client = lib.makeClient();
+        instrumentMcpServer(server.high, {}, providers());
+        const [clientTransport, serverTransport] = lib.pair();
+        // A recorder under the SDK's wrapper sees what goes on the wire.
+        const wires: Array<Record<string, unknown>> = [];
+        const raw = clientTransport as {
+          send: (message: unknown, options?: unknown) => Promise<void>;
+        };
+        const originalSend = raw.send;
+        raw.send = function send(message: unknown, options?: unknown) {
+          wires.push(message as Record<string, unknown>);
+          return originalSend.call(this, message, options);
+        };
+        instrumentMcpClient(client, {}, providers());
+        await server.connect(serverTransport);
+        await client.connect(clientTransport);
+        await client.callTool({ name: "add", arguments: { a: 1, b: 2 } });
+        await client.close();
+        await settled();
+
+        const clientSpan = telemetry.spanOfKind("tools/call add", "CLIENT");
+        const serverSpan = telemetry.spanOfKind("tools/call add", "SERVER");
+        expect(serverSpan.parentSpanContext?.spanId).toBe(
+          clientSpan.spanContext().spanId,
+        );
+        const wire = wires.find((m) => m.method === "tools/call");
+        const meta = (wire?.params as { _meta?: Record<string, unknown> } | undefined)
+          ?._meta;
+        const { traceId, spanId } = clientSpan.spanContext();
+        expect(meta?.tp).toBe(`${traceId}:${spanId}`);
+        expect(meta).not.toHaveProperty("traceparent");
+      } finally {
+        restoreDefaultPropagator();
+      }
     });
   });
 }

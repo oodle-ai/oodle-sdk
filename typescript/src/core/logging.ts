@@ -62,6 +62,17 @@ export function errorType(error: unknown): string {
   if (error instanceof Error) {
     return error.name || "Error";
   }
+  // A thrown plain object or class instance keeps its class name; a thrown
+  // primitive has only its type.
+  const name = (error as { constructor?: { name?: unknown } } | null)?.constructor?.name;
+  if (
+    typeof error === "object" &&
+    error !== null &&
+    typeof name === "string" &&
+    name !== "Object"
+  ) {
+    return name;
+  }
   return typeof error;
 }
 

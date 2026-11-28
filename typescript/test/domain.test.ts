@@ -98,3 +98,27 @@ test("an empty list is a valid attribute value", () => {
   const [span] = exporter.getFinishedSpans();
   expect(span?.attributes["example.tags"]).toEqual([]);
 });
+
+test("an async provider warns and adds nothing", () => {
+  const exporter = new InMemorySpanExporter();
+  const provider = new TracerProvider({
+    spanProcessors: [new SimpleSpanProcessor({ exporter })],
+  });
+  capture();
+  // A host that is typed loosely can pass an `async` function; it must not
+  // pass as an empty mapping in silence.
+  const asyncProvider = (async () => ({
+    "example.tenant": "acme",
+  })) as unknown as McpConfig["attributesProvider"];
+  const core = new ServerCore({ attributesProvider: asyncProvider }, undefined, {
+    tracerProvider: provider,
+  });
+
+  receive(core);
+
+  expect(logs.map((l) => l.message)).toEqual([
+    "attributes_provider failed: returned a Promise; the provider must be synchronous",
+  ]);
+  const [span] = exporter.getFinishedSpans();
+  expect(span?.attributes).not.toHaveProperty("example.tenant");
+});

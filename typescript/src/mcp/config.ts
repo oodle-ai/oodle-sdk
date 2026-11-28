@@ -66,7 +66,8 @@ export interface IntentSettings {
   recoverFromJsonArgs: readonly string[];
 }
 
-export type AttributesProvider = (request: ProviderRequest) => Attributes | unknown;
+/** Synchronous: the attributes go on the span before the handler runs. */
+export type AttributesProvider = (request: ProviderRequest) => Record<string, unknown>;
 export type FeedbackHook = (report: FeedbackReport) => void;
 export type HintHook = (result: Record<string, unknown>) => boolean;
 

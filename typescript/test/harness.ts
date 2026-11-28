@@ -37,6 +37,7 @@ import {
 } from "@opentelemetry/sdk-trace";
 import { type LogRecord, setLogSink } from "../src/core/logging.js";
 import {
+  type AttributesProvider,
   ClientCore,
   type FeedbackConfig,
   type FeedbackReport,
@@ -285,7 +286,9 @@ function configOf(fixture: Json, hook: (report: FeedbackReport) => void): McpCon
     intent,
     feedback,
     attributes: (raw.attributes as Json | undefined) ?? {},
-    attributesProvider: provider !== undefined ? providerFrom(provider) : undefined,
+    // The fixtures also give providers that return no mapping, on purpose.
+    attributesProvider:
+      provider !== undefined ? (providerFrom(provider) as AttributesProvider) : undefined,
     baggageAttributes: (raw.baggage_attributes as string[] | undefined) ?? [],
     metricAttributes: (raw.metric_attributes as string[] | undefined) ?? [],
   };
@@ -323,8 +326,8 @@ function itemHttp(fixture: Json, item: Json): ItemHttp | undefined {
 function transportOf(fixture: Json, item: Json, session: SessionState): TransportInfo {
   const raw = fixture.transport as Json;
   const http = itemHttp(fixture, item);
-  // A fixture marks a stateful session with a session id; a live adapter
-  // knows the session task from the library (spec/fixtures/README.md).
+  // A fixture marks a stateful session with a session id; the hooks derive
+  // `sessionTask` from the same fact (spec/fixtures/README.md).
   return new TransportInfo({
     kind: raw.kind as TransportKind,
     http: http !== undefined ? new HttpInfo(http) : undefined,

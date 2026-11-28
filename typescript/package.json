@@ -19,7 +19,10 @@
     "agents"
   ],
   "type": "module",
-  "sideEffects": false,
+  "sideEffects": [
+    "./dist/mcp/register.js",
+    "./dist/mcp/register.cjs"
+  ],
   "engines": {
     "node": ">=22.15.0"
   },

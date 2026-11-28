@@ -121,9 +121,9 @@ export function unpatchAll(): void {
   patched().length = 0;
 }
 
-/** The prototype in the chain of `instance` that owns `name`, if any. */
-export function prototypeOwning(instance: object, name: string): object | undefined {
-  let proto: object | null = Object.getPrototypeOf(instance);
+/** The object in the prototype chain, `start` included, that owns `name`. */
+export function prototypeOwning(start: object, name: string): object | undefined {
+  let proto: object | null = start;
   while (proto !== null && proto !== Object.prototype) {
     if (Object.hasOwn(proto, name)) {
       return proto;

@@ -45,6 +45,10 @@ const lib: LiveLib = {
   makeClient: () =>
     new clientModule.Client({ name: "live-client", version: "0" }) as ClientLike,
   pair: () => serverModule.InMemoryTransport.createLinkedPair(),
+  callToolWith: (client, params, signal) =>
+    (client as clientModule.Client).callTool(params, { signal }),
+  webTransport: (options) =>
+    new serverModule.WebStandardStreamableHTTPServerTransport(options),
   serverModule,
   clientModule,
 };

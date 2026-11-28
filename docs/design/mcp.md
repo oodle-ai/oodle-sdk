@@ -41,7 +41,7 @@ oodle-sdk/
 ```
 
 - One package per language. MCP is a module (`oodle_sdk.mcp`, `@oodle-ai/sdk/mcp`), not its own package or repository. The later agent module goes beside it.
-- Runtime dependencies are only the OpenTelemetry **API** and the instrumentation base (`opentelemetry-api`, `opentelemetry-instrumentation`; `@opentelemetry/api`, `@opentelemetry/instrumentation`). The MCP library is an optional peer (`oodle-sdk[mcp]`, an npm peer dependency). The SDK never creates a TracerProvider or a MeterProvider by itself.
+- Runtime dependencies are only the OpenTelemetry **API** and the instrumentation base (`opentelemetry-api`, `opentelemetry-instrumentation`; `@opentelemetry/api`, `@opentelemetry/instrumentation`). The TypeScript package also depends on `require-in-the-middle`: `@modelcontextprotocol/sdk` 1.x has no package root export, the shared `require` hook of the instrumentation base resolves the root and skips the package, so the instrumentation installs a hook of its own for the two files that export `Server` and `Client`. The MCP library is an optional peer (`oodle-sdk[mcp]`, an npm peer dependency). The SDK never creates a TracerProvider or a MeterProvider by itself.
 - `oodle-sdk[otlp]` / `@oodle-ai/sdk/otlp` gives an optional `configure(endpoint, api_key)` that sets up OTLP trace and metric export to Oodle, for users with no OpenTelemetry setup.
 - The PyPI name `oodle` belongs to another project, so the Python distribution is `oodle-sdk`. The npm scope `@oodle-ai` is ours.
 

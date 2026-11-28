@@ -106,6 +106,15 @@ export class DomainAttributes {
       this.warnProvider(`attributes_provider failed: ${describeError(error)}`);
       return {};
     }
+    if (typeof (result as { then?: unknown } | null)?.then === "function") {
+      // An `async` provider compiles in a loosely typed host; its Promise
+      // would pass as an empty mapping and the span would lose the
+      // attributes in silence.
+      this.warnProvider(
+        "attributes_provider failed: returned a Promise; the provider must be synchronous",
+      );
+      return {};
+    }
     if (!isObject(result)) {
       this.warnProvider(
         `attributes_provider failed: returned ${typeName(result)}, not a mapping`,

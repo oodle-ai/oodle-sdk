@@ -71,9 +71,14 @@ feedback tool), and `inbound.complete()` then returns that answer.
 `core.toolSpan(name, args, fn)` opens an `execute_tool {name}` span for a
 host that runs tools behind a wrapper tool.
 
-The runtime dependency is the OpenTelemetry API only. The SDK never creates
-a tracer or meter provider: it uses the global ones, or the providers given
-in the third constructor argument.
+The runtime dependencies are `@opentelemetry/instrumentation` (the zero-code
+mode) and `require-in-the-middle` (the `require` hook for
+`@modelcontextprotocol/sdk` 1.x, whose package has no root export for the
+shared hook to resolve). `@opentelemetry/api` is a peer dependency, pinned to
+the minor that `@opentelemetry/instrumentation` 0.301 supports: the host and
+the SDK must share one copy of the API, or the global tracer is not the same
+object. The SDK never creates a tracer or meter provider: it uses the global
+ones, or the providers given in the third constructor argument.
 
 ## Develop
 

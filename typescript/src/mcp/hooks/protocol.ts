@@ -18,9 +18,11 @@
  *   response (a timeout, a closed connection) is completed from the
  *   rejection of `request()`.
  *
- * The library runs each inbound message in the async context of the HTTP
- * request that carried it, so the ambient context is that request's own,
- * never a stale one: `sessionTask` stays false here.
+ * The contract defines a stateful session by its session id
+ * (spec/mcp/propagation.md, P3): a message on such a session takes its
+ * parent from `_meta` or from its own HTTP headers, never from the ambient
+ * context. The adapter sets `sessionTask` from the session id, so both
+ * language packages give the same parent to the same request.
  */
 
 import { context } from "@opentelemetry/api";
@@ -29,7 +31,14 @@ import { errorType } from "../../core/logging.js";
 import * as semconv from "../../core/semconv.js";
 import type { ClientCore, InboundMessage, OutboundMessage, ServerCore } from "../core.js";
 import { HttpInfo, SessionState, TransportInfo } from "../message.js";
-import { type AnyFunction, FAILED, guarded, isPromiseLike, patch } from "./common.js";
+import {
+  type AnyFunction,
+  FAILED,
+  guarded,
+  isPromiseLike,
+  patch,
+  prototypeOwning,
+} from "./common.js";
 
 export type Role = "server" | "client";
 
@@ -102,7 +111,15 @@ function registry(): Registry {
   return current;
 }
 
+// The wrapper on a transport's `send` closes over the registry of its time.
+// After `resetRegistry()` that wrapper is inert, so a later instrument must
+// put a new wrapper around the same original, not on top of the old one.
 const SEND_WRAPPED = Symbol.for("oodle_sdk.mcp.send_wrapped");
+
+interface SendMark {
+  registry: Registry;
+  original: TransportLike["send"];
+}
 
 function now(): number {
   return performance.now() / 1000;
@@ -173,6 +190,11 @@ export function clientCoreOf(protocol: object): ClientCore | undefined {
 
 export function registerServer(protocol: object, core: ServerCore): void {
   registry().serverCores.set(protocol, core);
+  const transport = (protocol as ProtocolLike)._transport;
+  if (transport !== undefined) {
+    // Registered after connect: the transport is already there.
+    beginSession(protocol, transport);
+  }
 }
 
 export function registerClient(
@@ -269,6 +291,7 @@ function serverTransport(
     kind: http !== undefined ? "streamable_http" : "stdio",
     http,
     session: state.session,
+    sessionTask: http !== undefined && state.session.sessionId !== undefined,
   });
 }
 
@@ -403,12 +426,14 @@ function endSession(protocol: ProtocolLike, error: unknown): void {
 // -- the transport's send ------------------------------------------------------------
 
 function wrapTransportSend(protocol: object, transport: TransportLike): void {
-  const marked = transport as TransportLike & { [SEND_WRAPPED]?: boolean };
-  if (marked[SEND_WRAPPED] || typeof transport.send !== "function") {
+  const marked = transport as TransportLike & { [SEND_WRAPPED]?: SendMark };
+  const current = registry();
+  const mark = marked[SEND_WRAPPED];
+  if (mark?.registry === current || typeof transport.send !== "function") {
     return;
   }
-  marked[SEND_WRAPPED] = true;
-  const original = transport.send;
+  const original = mark?.original ?? transport.send;
+  marked[SEND_WRAPPED] = { registry: current, original };
   transport.send = function send(
     this: TransportLike,
     message: unknown,
@@ -518,6 +543,24 @@ function makeOnRequest(original: AnyFunction): AnyFunction {
   };
 }
 
+// A cancelled request gets no reply from the library, so its span would
+// stay open; the cancellation notification is where it ends.
+function cancelPending(state: ProtocolState, notification: JsonObject): void {
+  const params = asObject(notification.params);
+  const requestId = params?.requestId;
+  if (requestId === undefined || requestId === null) {
+    return;
+  }
+  const inbound = state.pendingInbound.get(String(requestId));
+  if (inbound === undefined) {
+    return;
+  }
+  state.pendingInbound.delete(String(requestId));
+  const cancelled = new Error("Request was cancelled");
+  cancelled.name = "Cancelled";
+  guarded(() => inbound.fail(cancelled));
+}
+
 function makeOnNotification(original: AnyFunction): AnyFunction {
   return function _onnotification(
     this: ProtocolLike,
@@ -525,14 +568,16 @@ function makeOnNotification(original: AnyFunction): AnyFunction {
     extra: unknown,
   ) {
     const core = serverCoreOf(this);
-    if (
-      core === undefined ||
-      !core.settings.traceNotifications ||
-      !isObject(notification)
-    ) {
+    if (core === undefined || !isObject(notification)) {
       return original.call(this, notification, extra);
     }
     const state = stateOf(this);
+    if (notification.method === semconv.METHOD_CANCELLED) {
+      cancelPending(state, notification);
+    }
+    if (!core.settings.traceNotifications) {
+      return original.call(this, notification, extra);
+    }
     const inbound = guarded(() =>
       core.receive(notification, serverTransport(this, state, extra)),
     );
@@ -620,6 +665,11 @@ function makeOnClose(original: AnyFunction): AnyFunction {
   return function _onclose(this: ProtocolLike, ...args: unknown[]) {
     const state = registry().states.get(this);
     if (state !== undefined) {
+      // A request in flight at disconnect gets no reply: end its span here.
+      for (const inbound of state.pendingInbound.values()) {
+        guarded(() => inbound.fail(new Error("Connection closed")));
+      }
+      state.pendingInbound.clear();
       for (const outbound of state.pendingOutbound.values()) {
         guarded(() => outbound.fail(new Error("Connection closed")));
       }
@@ -630,20 +680,29 @@ function makeOnClose(original: AnyFunction): AnyFunction {
   };
 }
 
+const METHODS: ReadonlyArray<[string, (original: AnyFunction) => AnyFunction]> = [
+  ["_onrequest", makeOnRequest],
+  ["_onnotification", makeOnNotification],
+  ["_onresponse", makeOnResponse],
+  ["request", makeRequest],
+  ["connect", makeConnect],
+  ["_onclose", makeOnClose],
+];
+
 /**
- * Patch the five methods on one prototype. Idempotent: a prototype that is
- * patched stays patched once.
+ * Patch the six methods, each on the prototype in the chain of `proto`
+ * that owns it. A subclass and its base then share one patch, so a class
+ * instrumented by hand and by the zero-code mode wraps each call once.
+ * Idempotent: a method that is patched stays patched once.
  */
 export function patchPrototype(proto: object): void {
-  patch(proto, "_onrequest", makeOnRequest);
-  patch(proto, "_onnotification", makeOnNotification);
-  patch(proto, "_onresponse", makeOnResponse);
-  patch(proto, "request", makeRequest);
-  patch(proto, "connect", makeConnect);
-  patch(proto, "_onclose", makeOnClose);
+  for (const [name, make] of METHODS) {
+    const owner = prototypeOwning(proto, name) ?? proto;
+    patch(owner, name, make);
+  }
 }
 
-/** The prototype of the class an instance belongs to, patched. */
+/** The class of an instance, patched. */
 export function patchInstanceClass(instance: object): void {
   const proto = Object.getPrototypeOf(instance) as object | null;
   if (proto !== null && proto !== Object.prototype) {
