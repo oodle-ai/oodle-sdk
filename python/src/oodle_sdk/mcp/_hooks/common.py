@@ -406,7 +406,11 @@ def hinting_init(kind: str, original: Any) -> Any:
 
     def __init__(self: Any, url: Any = None, *args: Any, **kwargs: Any) -> None:
         original(self, url, *args, **kwargs)
-        if transport_hint.get() is None:
+        hint = transport_hint.get()
+        # A factory hint resets itself and wins. A hint from an earlier
+        # transport object that no session read (its connect failed) must not
+        # name a server this session never talked to: the new object wins.
+        if hint is None or hint.once:
             transport_hint.set(
                 TransportHint(kind, url if isinstance(url, str) else None, once=True)
             )

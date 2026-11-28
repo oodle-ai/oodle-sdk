@@ -61,9 +61,12 @@ class DomainAttributes:
         # on a host whose monotonic clock is still inside the interval.
         self._last_provider_warning: float | None = None
         self._static = self._clean(settings.attributes, "attributes")
-        # True when a provider is set: only then does a message need the
-        # ``ProviderRequest`` view, which the core builds on every message.
-        self.wants_request = settings.attributes_provider is not None
+
+    @property
+    def wants_request(self) -> bool:
+        """True when a provider is set: only then does a message need the
+        ``ProviderRequest`` view, which the core would build on every message."""
+        return self._settings.attributes_provider is not None
 
     def for_message(
         self, request: ProviderRequest | None, context: Context

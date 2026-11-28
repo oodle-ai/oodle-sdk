@@ -427,6 +427,7 @@ def check(fixture: Mapping[str, Any], run: Run) -> None:
     _check_spans(fixture, expect["spans"], run)
     _check_invariants(fixture, run)
     _check_metrics(expect["metrics"], run.metrics)
+    _check_absent_metrics(expect.get("absent_metrics", []), run.metrics)
     if "log" in expect:
         _check_logs(expect["log"], run.logs)
     if "feedback_hook" in expect:
@@ -622,6 +623,18 @@ def _check_metrics(
             raise MismatchError(
                 f"metrics[{i}] {want['name']}: no point with attributes "
                 f"{want['attributes']} and {value_key} {want[value_key]}; have {points}"
+            )
+
+
+def _check_absent_metrics(
+    names: list[str],
+    actual: Mapping[str, list[tuple[dict[str, Any], int | float]]],
+) -> None:
+    for name in names:
+        points = actual.get(name, [])
+        if points:
+            raise MismatchError(
+                f"absent_metrics.{name}: expected no point, got {points}"
             )
 
 

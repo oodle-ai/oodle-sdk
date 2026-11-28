@@ -269,8 +269,9 @@ async def test_a_client_names_the_server_from_the_transport_object(
     A host that wrote ``from mcp.client.streamable_http import
     streamablehttp_client`` before the SDK was installed holds the original
     factory; the transport object the factory builds is what the SDK sees.
-    The first session installs the SDK; a session built without a transport
-    must not inherit the URL of the one before it.
+    The first session installs the SDK; a transport object that no session
+    read gives way to the next one; a session built without a transport must
+    not inherit the URL of the one before it.
     """
     import anyio
     from mcp import ClientSession
@@ -278,6 +279,8 @@ async def test_a_client_names_the_server_from_the_transport_object(
 
     async def one_session(url: str | None) -> None:
         if url is not None:
+            # A transport whose connect failed: no session read its hint.
+            StreamableHTTPTransport("http://127.0.0.1:2/mcp")
             # What the (unpatched) factory builds right before the session.
             StreamableHTTPTransport(url)
         _to_client, read = anyio.create_memory_object_stream[Any](0)
@@ -293,6 +296,9 @@ async def test_a_client_names_the_server_from_the_transport_object(
     await one_session("http://127.0.0.1:1/mcp")
     await one_session(None)
     points = telemetry.metric_points("mcp.client.session.duration")
-    by_address = {attrs.get("server.address"): attrs for attrs, _ in points}
-    assert set(by_address) == {None, "127.0.0.1"}
-    assert by_address["127.0.0.1"]["server.port"] == 1
+    # The first session was entered before the SDK was installed, so its exit
+    # hook is the library's own and it records no point; the second names
+    # the server; the third, without a transport, must not inherit the URL.
+    addresses = [attrs.get("server.address") for attrs, _ in points]
+    assert addresses == ["127.0.0.1", None], points
+    assert points[0][0]["server.port"] == 1

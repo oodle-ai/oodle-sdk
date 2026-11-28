@@ -539,8 +539,9 @@ def install(hooks: Hooks) -> None:
         http_mod = import_module("mcp.client.streamable_http")
     except ImportError:  # pragma: no cover
         http_mod = None
-    if http_mod is not None and hasattr(http_mod, "streamablehttp_client"):
-        do(http_mod, "streamablehttp_client", hinting)
+    for name in ("streamable_http_client", "streamablehttp_client"):
+        if http_mod is not None and hasattr(http_mod, name):
+            do(http_mod, name, hinting)
     if http_mod is not None and hasattr(http_mod, "StreamableHTTPTransport"):
         do(http_mod.StreamableHTTPTransport, "__init__", hinting_init)
 

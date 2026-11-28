@@ -213,7 +213,9 @@ async def test_http_client_spans_sit_under_the_server_span(
     finally:
         instrumentor.uninstrument()
     assert result["content"][0]["text"] == "pong"
-    server_span = telemetry.spans_named("tools/call fetch")[0]
+    server_spans = telemetry.spans_named("tools/call fetch")
+    assert len(server_spans) == 1, [s.name for s in telemetry.spans()]
+    server_span = server_spans[0]
     http_spans = [
         s for s in telemetry.spans() if s.kind.name == "CLIENT" and s.name == "GET"
     ]

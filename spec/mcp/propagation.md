@@ -136,7 +136,7 @@ test.
 | P1 | `client_tools_call_injects_meta` | yes: `test_a_custom_propagator_carries_the_context` (Python), `a custom propagator carries the context` (TypeScript); a propagator with its own `_meta` key, read by the server |
 | P2 | `propagation_http_header_wins_over_ambient`, `propagation_meta_wins_over_http_and_links_it`, `tools_call_records_arguments_result_and_intent` | |
 | P3 | `propagation_each_request_has_its_own_http_parent`, `propagation_stateful_session_ignores_ambient` | yes: `test_each_request_takes_its_own_http_parent` (Python), `streamable HTTP: each request takes its own HTTP parent...` (TypeScript); both drive a stateful session with raw HTTP requests |
-| P4 | | yes: `test_handler_spans_sit_under_the_server_span` (threads); HTTP client instrumentation |
+| P4 | | yes: `test_handler_spans_sit_under_the_server_span` (threads), `test_http_client_spans_sit_under_the_server_span` (an `httpx` client span under the server span; skips on `mcp>=2`, which depends on `httpx2`) |
 | P5 | | yes: `test_concurrent_calls_keep_their_own_parents` |
 | P6 | `propagation_invalid_traceparent_falls_back`, `propagation_unsampled_parent_is_not_exported` | |
 | P7 | `propagation_baggage_reaches_the_handler` | |

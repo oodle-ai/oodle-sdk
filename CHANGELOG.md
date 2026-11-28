@@ -13,6 +13,8 @@ own version; a line names the package it affects.
   attribute options), `spec/mcp/intent.md`, `spec/mcp/feedback.schema.json`,
   `spec/mcp/propagation.md`, the fixture format and the golden fixtures in
   `spec/fixtures/`.
+- spec: `absent_metrics` in the fixture format names instruments that must
+  record no point after an exchange; `notification_opens_no_span` uses it.
 - spec: the draft upstream proposal `spec/upstream/semconv-proposal.md` for
   `gen_ai.tool.call.intent` and the `gen_ai.feedback.*` group.
 - docs: the design record `docs/design/mcp.md`.

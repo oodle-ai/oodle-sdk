@@ -44,9 +44,9 @@ async def timings(
     if instrumented:
         instrument(server, config, tracer_provider=provider)
     out: list[float] = []
-    async with create_connected_server_and_client_session(
-        server._mcp_server
-    ) as session:
+    # The low-level server behind a FastMCP; a benchmark may take the handle.
+    low_level = server._mcp_server
+    async with create_connected_server_and_client_session(low_level) as session:
         if instrumented:
             instrument_client(session, config, tracer_provider=provider)
         for _ in range(calls // 10):  # warm-up
@@ -88,4 +88,5 @@ async def main() -> None:
         )
 
 
-asyncio.run(main())
+if __name__ == "__main__":
+    asyncio.run(main())

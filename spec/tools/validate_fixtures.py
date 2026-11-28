@@ -150,6 +150,7 @@ def attribute_keys(fixture: dict) -> set[str]:
 def signal_names(fixture: dict) -> set[str]:
     """Metric and span event names: these are part of the contract too."""
     names = {metric["name"] for metric in fixture["expect"]["metrics"]}
+    names.update(fixture["expect"].get("absent_metrics", []))
     for span in fixture["expect"]["spans"]:
         names.update(event["name"] for event in span.get("events", []))
     return names

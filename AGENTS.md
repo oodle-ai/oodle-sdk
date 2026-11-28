@@ -59,7 +59,11 @@ agent observability comes later as a sibling module in the same packages.
   `fastmcp>=2,<3` and `fastmcp>=4`; CI runs that matrix. The lowest `mcp`
   1.x is the lowest release that imports on current pydantic, not the
   lowest with the hook points: older releases fail on an import pydantic
-  removed.
+  removed. The HTTP client test (P4) needs `httpx`; `mcp>=2` depends on
+  `httpx2`, so it skips there.
+- `uv run --with "mcp<2" python benchmarks/overhead.py` measures the latency
+  the SDK adds to one tool call; the design target (0.2 ms p50 with content
+  capture off) is still open on Python.
 - JSON values are `Any`; read them through `oodle_sdk/_core/jsonvalue.py`
   (`as_object`, `as_list`, `as_str`) so pyright strict stays clean. mypy's
   redundant-cast warning is off for that reason.
