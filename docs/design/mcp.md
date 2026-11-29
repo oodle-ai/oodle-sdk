@@ -192,7 +192,7 @@ Names: see section 4a.
 - Auto-instrumentation: `opentelemetry-instrument` e2e (Python), `NodeSDK` and `--import` e2e (TS). No duplicate spans when the SDK is also called by hand. No duplicates when OpenLLMetry's `opentelemetry-instrumentation-mcp` is installed (detect it and warn).
 - Cross-language e2e (section 5, rule 9).
 - Export e2e: send to an Oodle instance over OTLP and read the traces and metrics back through its API.
-- Overhead benchmark: the latency added to each tool call by one instrumented side (target: under 0.2 ms p50 with content capture off). A deployment instruments one side per process; the benchmark also runs both sides in one process, and that number counts two instrumented hops.
+- Overhead benchmark: the latency added to each tool call by one instrumented side (target: under 0.2 ms p50 with content capture off). A deployment instruments one side per process, so that is what one process adds to a call; a process that is both a server and a client (a gateway that calls another server for each request) pays each side's cost on its own hop of one end-to-end call. The benchmark also runs both sides in one process, and that number counts two instrumented hops.
 
 ## 9. Adoption by a host with its own instrumentation
 

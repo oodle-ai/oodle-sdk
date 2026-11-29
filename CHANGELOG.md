@@ -62,8 +62,9 @@ own version; a line names the package it affects.
   the cardinality guard reads the tool and prompt names as a live view and
   builds no set per message; a reply the core leaves as it is comes back as
   the same object. `benchmarks/overhead.py` reports the added latency per
-  instrumented side (about 0.16 ms server, 0.12 ms client, content capture
-  off) and with both sides in one process.
+  instrumented side (about 0.17 ms server, 0.13 ms client, content capture
+  off) and with both sides in one process; `typescript/bench/overhead.mjs`
+  reports the same four runs.
 - python: a client names its server (`server.address`, `server.port`) also
   when the host bound `streamablehttp_client` by name before it called
   `instrument_client`: the hint now also comes from the transport object the

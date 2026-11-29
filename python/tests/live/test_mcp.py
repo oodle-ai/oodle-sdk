@@ -563,3 +563,57 @@ def test_a_changed_field_is_set_on_the_params_in_place() -> None:
     assert rebuilt is not listing
     dumped = rebuilt.model_dump(by_alias=True, mode="json", exclude_none=True)
     assert dumped["params"]["_meta"] == meta
+
+
+@pytest.mark.skipif(mcp_major() != 1, reason="the typed request models are 1.x")
+def test_a_rejected_field_leaves_the_params_untouched() -> None:
+    """A value the adapter cannot set, or a key it does not know, sets nothing.
+
+    The library's validation then starts from the model as it was.
+    """
+    from mcp import types
+
+    from oodle_sdk.mcp._hooks.mcp_v1 import _assign_params
+
+    params = types.CallToolRequestParams(name="add", arguments={"a": 1})
+    before = {"name": "add", "arguments": {"a": 1}}
+
+    assert not _assign_params(params, before, {**before, "arguments": "x"}, types)
+    assert not _assign_params(params, before, {**before, "_meta": "x"}, types)
+    # Two changed keys, the second one unknown: the first is not set either.
+    after = {"name": "mul", "arguments": {"a": 2}}
+    assert not _assign_params(params, before, after, types)
+    assert params.name == "add"
+    assert params.arguments == {"a": 1}
+    assert params.meta is None
+
+
+@pytest.mark.skipif(mcp_major() != 1, reason="send_request with a model is 1.x")
+async def test_a_request_model_sent_twice_carries_each_send(
+    telemetry: Telemetry,
+) -> None:
+    """A host that keeps a request model and sends it again joins both traces.
+
+    The first send writes the trace context into the model's ``_meta``; the
+    second send overwrites it, so each server span hangs under its own
+    client span.
+    """
+    from mcp import types
+
+    _auto(telemetry)
+    server = _server(telemetry)
+    request = types.ClientRequest(
+        types.CallToolRequest(
+            method="tools/call",
+            params=types.CallToolRequestParams(name="add", arguments={"a": 1, "b": 2}),
+        )
+    )
+    async with lib.connect(server) as conn:
+        for _ in range(2):
+            result = await conn.session.send_request(request, types.CallToolResult)
+            assert result.content[0].text == "3"
+
+    spans = telemetry.spans_named("tools/call add")
+    clients = [s.context.span_id for s in spans if s.kind.name == "CLIENT"]
+    parents = [s.parent.span_id for s in spans if s.kind.name == "SERVER" and s.parent]
+    assert len(clients) == 2 and sorted(parents) == sorted(clients), spans

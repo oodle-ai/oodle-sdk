@@ -10,9 +10,8 @@ rewrite, without the cost of an exporter.
 
 A deployment instruments one side per process, so the per-side numbers are
 the ones to compare with the design target. The run with both sides counts
-two instrumented hops per call and sits above their sum: the SDK's code
-runs cold between the library's own work, and the library's code runs a
-little slower next to it.
+two instrumented hops per call; its number sits above the sum of the two
+per-side numbers.
 
 Run: `uv run --with "mcp<2" python benchmarks/overhead.py [--calls N]`
 """
@@ -96,9 +95,9 @@ async def main() -> None:
         f"  p95 {q(plain, 95):.3f} ms"
     )
     runs = (
-        ("server instrumented", dict(server_side=True)),
-        ("client instrumented", dict(client_side=True)),
-        ("both sides", dict(server_side=True, client_side=True)),
+        ("server instrumented", {"server_side": True}),
+        ("client instrumented", {"client_side": True}),
+        ("both sides", {"server_side": True, "client_side": True}),
     )
     for label, sides in runs:
         traced = await timings(make_server(), args.calls, **sides)

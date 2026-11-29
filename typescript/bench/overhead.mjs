@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 // The latency the SDK adds to one tool call.
 //
-// A McpServer and a Client connected in memory call `add` many times, once
-// without the SDK and once with `instrumentMcpServer` and
-// `instrumentMcpClient` on a tracer provider that drops every span. The
-// report gives the latency per call of both runs and the difference of the
-// medians: the cost of two spans, the `_meta` rewrite and the listing
-// rewrite, without the cost of an exporter.
+// A McpServer and a Client connected in memory call `add` many times: once
+// without the SDK, once with `instrumentMcpServer` on the server, once with
+// `instrumentMcpClient` on the client, and once with both, on a tracer
+// provider that drops every span. The report gives the difference of the
+// medians for each: the cost of one span, the `_meta` rewrite and the
+// listing rewrite, without the cost of an exporter.
+//
+// A deployment instruments one side per process, so the per-side numbers
+// are the ones to compare with the design target. The run with both sides
+// counts two instrumented hops per call.
 //
 // Run after `npm run build`: `node bench/overhead.mjs [--calls N]`
 
@@ -29,7 +33,11 @@ propagation.setGlobalPropagator(new W3CTraceContextPropagator());
 
 const calls = Number(process.argv[process.argv.indexOf("--calls") + 1]) || 2000;
 
-async function timings(instrumented, captureContent) {
+async function timings({
+  serverSide = false,
+  clientSide = false,
+  captureContent = false,
+}) {
   const server = new McpServer({ name: "bench", version: "0" });
   server.registerTool(
     "add",
@@ -40,8 +48,10 @@ async function timings(instrumented, captureContent) {
   );
   const client = new Client({ name: "bench-client", version: "0" });
   const tracerProvider = new TracerProvider(); // no processor: spans end and are dropped
-  if (instrumented) {
+  if (serverSide) {
     instrumentMcpServer(server, { captureContent }, { tracerProvider });
+  }
+  if (clientSide) {
     instrumentMcpClient(client, { captureContent }, { tracerProvider });
   }
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
@@ -57,7 +67,7 @@ async function timings(instrumented, captureContent) {
     out.push(Number(process.hrtime.bigint() - start) / 1e6);
   }
   await client.close();
-  if (instrumented) {
+  if (serverSide || clientSide) {
     uninstrumentMcp();
   }
   return out.sort((x, y) => x - y);
@@ -67,22 +77,27 @@ const q = (values, p) =>
   values[Math.min(values.length - 1, Math.floor((values.length * p) / 100))];
 
 function report(label, plain, traced) {
-  console.log(label);
+  const added = q(traced, 50) - q(plain, 50);
   console.log(
-    `  without the SDK: p50 ${q(plain, 50).toFixed(3)} ms  p95 ${q(plain, 95).toFixed(3)} ms`,
+    `  ${label.padEnd(34)} p50 ${q(traced, 50).toFixed(3)} ms  p95 ${q(traced, 95).toFixed(3)} ms` +
+      `  added p50 ${added >= 0 ? "+" : ""}${added.toFixed(3)} ms`,
   );
-  console.log(
-    `  with the SDK:    p50 ${q(traced, 50).toFixed(3)} ms  p95 ${q(traced, 95).toFixed(3)} ms`,
-  );
-  console.log(`  added per call:  p50 ${(q(traced, 50) - q(plain, 50)).toFixed(3)} ms`);
 }
 
-const plain = await timings(false, false);
-for (const captureContent of [false, true]) {
-  const traced = await timings(true, captureContent);
-  report(
-    `content capture ${captureContent ? "on" : "off"} (${calls} calls)`,
-    plain,
-    traced,
-  );
+const runs = [
+  ["server instrumented", { serverSide: true }],
+  ["client instrumented", { clientSide: true }],
+  ["both sides", { serverSide: true, clientSide: true }],
+];
+const plain = await timings({});
+console.log(`${calls} calls, content capture off`);
+console.log(
+  `  ${"without the SDK".padEnd(34)} p50 ${q(plain, 50).toFixed(3)} ms  p95 ${q(plain, 95).toFixed(3)} ms`,
+);
+for (const [label, sides] of runs) {
+  report(label, plain, await timings(sides));
+}
+console.log(`${calls} calls, content capture on`);
+for (const [label, sides] of runs) {
+  report(label, plain, await timings({ ...sides, captureContent: true }));
 }

@@ -78,10 +78,16 @@ def _names(source: Names | None) -> AbstractSet[str] | None:
         return None
     names = source() if callable(source) else source
     if isinstance(names, AbstractSet):
-        # A set, a frozenset or a dict keys view answers ``in`` as it is; a
-        # copy on every message would cost what the guard saves.
+        # The guard answers ``in`` on a set or a dict keys view as it is.
         return names
     return set(names)
+
+
+def _read_once(source: Names | None) -> Names | None:
+    """A plain iterable is read once: an iterator would be empty the second time."""
+    if source is None or callable(source) or isinstance(source, AbstractSet):
+        return source
+    return frozenset(source)
 
 
 class _Either:
@@ -89,11 +95,13 @@ class _Either:
 
     __slots__ = ("_first", "_second")
 
-    def __init__(self, first: Container[object], second: Container[object]) -> None:
+    def __init__(self, first: Container[str], second: Container[str]) -> None:
         self._first = first
         self._second = second
 
     def __contains__(self, item: object) -> bool:
+        if not isinstance(item, str):
+            return False
         return item in self._first or item in self._second
 
 
@@ -113,8 +121,8 @@ class ServerRegistry:
         prompts: Names | None = None,
         instructions: str | None = None,
     ) -> None:
-        self._tools = tools
-        self._prompts = prompts
+        self._tools = _read_once(tools)
+        self._prompts = _read_once(prompts)
         self.instructions = instructions
         self._learned_tools: set[str] | None = None
         self._learned_prompts: set[str] | None = None

@@ -64,10 +64,10 @@ agent observability comes later as a sibling module in the same packages.
 - `uv run --with "mcp<2" python benchmarks/overhead.py` measures the latency
   the SDK adds to one tool call, per instrumented side and with both sides
   in one process. Judge a change by that benchmark, not by a timing of one
-  SDK function on its own: in situ the same code runs two to three times
-  slower, because it runs cold between the library's own work (the
-  OpenTelemetry `start_span` and `extract` calls alone take about 80 µs per
-  call with both sides on). Work saved per message pays about double.
+  SDK function on its own: a saving in the SDK's code shows about two times
+  larger in the benchmark, and the OpenTelemetry calls themselves
+  (`start_span`, `extract`, `inject`, `end`, the histogram records) are a
+  floor no adapter change moves.
 - JSON values are `Any`; read them through `oodle_sdk/_core/jsonvalue.py`
   (`as_object`, `as_list`, `as_str`) so pyright strict stays clean. mypy's
   redundant-cast warning is off for that reason.

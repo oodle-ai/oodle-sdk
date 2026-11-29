@@ -18,8 +18,11 @@ Hook points:
   through a context variable, since the session has no reference to the
   server.
 * ``ClientSession.send_request`` builds the wire message from the typed
-  request; the adapter rebuilds the request from the core's wire form, so
-  ``_meta`` carries the trace context.
+  request; the adapter gives it the core's wire form, so ``_meta`` carries
+  the trace context. When ``_meta`` is the only change, it is set on the
+  caller's own request model: a host that keeps a model and sends it again
+  sees the trace context of each send on it, the keys the propagator owns
+  overwritten each time.
 
 Standalone ``fastmcp`` 2.x subclasses these classes, so the same patches
 cover it.
@@ -29,7 +32,14 @@ from __future__ import annotations
 
 import contextlib
 import inspect
-from collections.abc import AsyncGenerator, Callable, Collection, Iterable, Mapping
+from collections.abc import (
+    AsyncGenerator,
+    Callable,
+    Collection,
+    Iterable,
+    KeysView,
+    Mapping,
+)
 from contextlib import asynccontextmanager
 from contextvars import ContextVar
 from importlib import import_module
@@ -83,20 +93,20 @@ def registry_for(server: Any) -> ServerRegistry:
     # The managers keep their items in a dict by name. Its keys view is a live
     # view, so a tool registered after start is known without a list built
     # on every message. A manager that stores items another way is listed.
-    tools_by_name: Any = getattr(tools, "_tools", None)
-    prompts_by_name: Any = getattr(prompts, "_prompts", None)
+    tool_keys = _keys_view(getattr(tools, "_tools", None))
+    prompt_keys = _keys_view(getattr(prompts, "_prompts", None))
 
     def tool_names() -> Collection[str]:
-        if isinstance(tools_by_name, dict):
-            return cast("dict[str, Any]", tools_by_name).keys()
+        if tool_keys is not None:
+            return tool_keys
         items = cast("Iterable[Any]", list_tools())
         return {str(t.name) for t in items}
 
     def prompt_names() -> Collection[str]:
         if not callable(list_prompts) or inspect.iscoroutinefunction(list_prompts):
             return set()
-        if isinstance(prompts_by_name, dict):
-            return cast("dict[str, Any]", prompts_by_name).keys()
+        if prompt_keys is not None:
+            return prompt_keys
         items = cast("Iterable[Any]", list_prompts())
         return {str(p.name) for p in items}
 
@@ -105,6 +115,13 @@ def registry_for(server: Any) -> ServerRegistry:
         prompts=prompt_names,
         instructions=getattr(server, "instructions", None),
     )
+
+
+def _keys_view(items: Any) -> KeysView[str] | None:
+    """The live keys view of a dict of items by name, or None."""
+    if isinstance(items, dict):
+        return cast("dict[str, Any]", items).keys()
+    return None
 
 
 # -- transport facts ------------------------------------------------------------------
@@ -165,8 +182,12 @@ def _rebuild(
     """
     if reply is None or dumped is None:
         return response
-    result = common.result_of(reply)
-    if result is dumped or result == dumped:
+    raw = reply.get("result")
+    if raw is dumped:
+        # The core gave the reply back as it was: nothing to rebuild.
+        return response
+    result = as_object(raw) or {}
+    if result == dumped:
         return response
     return _revalidated(response, result)
 
@@ -206,28 +227,39 @@ def _retyped(
 def _assign_params(
     params: Any, before: Mapping[str, Any], after: Mapping[str, Any], types: Any
 ) -> bool:
-    """Set the changed params fields on the model; False when one is not known."""
+    """Set the changed params fields on the model.
+
+    False, and the model untouched, when a changed field is not one the
+    adapter knows: every field is checked before the first one is set, so a
+    fallback to the library's validation starts from the model as it was.
+    """
     model_cls = cast(Any, type(params))
     fields: Mapping[str, Any] = getattr(model_cls, "model_fields", {})
     if not fields:
         return False
     keys: set[str] = set(before) | set(after)
-    changed = {k for k in keys if before.get(k) != after.get(k)}
-    for key in changed:
+    assignments: list[tuple[str, Any]] = []
+    for key in keys:
+        if before.get(key) == after.get(key):
+            continue
         if key == "arguments" and "arguments" in fields:
             value = after.get("arguments")
             if value is not None and not isinstance(value, dict):
                 return False
-            params.arguments = value
+            assignments.append(("arguments", cast(Any, value)))
         elif key == "_meta" and "meta" in fields:
-            meta = as_object(after.get("_meta"))
-            if meta is None and after.get("_meta") is not None:
+            raw_meta = after.get("_meta")
+            meta = as_object(raw_meta)
+            if meta is None and raw_meta is not None:
                 return False
-            params.meta = (
+            value = (
                 None if meta is None else types.RequestParams.Meta.model_validate(meta)
             )
+            assignments.append(("meta", value))
         else:
             return False
+    for name, value in assignments:
+        setattr(params, name, value)
     return True
 
 
