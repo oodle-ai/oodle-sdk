@@ -10,7 +10,7 @@ from collections.abc import AsyncGenerator, Callable, Mapping
 from contextlib import asynccontextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
 from opentelemetry.metrics import MeterProvider
 from opentelemetry.trace import TracerProvider
@@ -35,6 +35,9 @@ class TransportHint:
 
     kind: str
     url: str | None = None
+    # A hint that a transport object left, not a factory: nothing resets it,
+    # so the first session that reads it also clears it.
+    once: bool = False
 
 
 # A transport factory (streamable HTTP, stdio) runs in the caller's context
@@ -160,7 +163,10 @@ class Hooks:
     def client_transport(self, key: Any) -> TransportInfo:
         transport = self._client_transports.get(key)
         if transport is None:
-            transport = transport_from_hint(transport_hint.get())
+            hint = transport_hint.get()
+            if hint is not None and hint.once:
+                transport_hint.set(None)
+            transport = transport_from_hint(hint)
             self.set_client_transport(key, transport)
         return transport
 
@@ -341,15 +347,15 @@ def dump(value: Any) -> dict[str, Any]:
     """A pydantic model, or a dict, as the JSON dict the wire would carry."""
     if value is None:
         return {}
-    as_map = as_object(value)
-    if as_map is not None:
-        return as_map
+    if type(value) is dict:
+        return dict(cast("dict[str, Any]", value))
     model_dump = getattr(value, "model_dump", None)
     if callable(model_dump):
-        return (
-            as_object(model_dump(by_alias=True, mode="json", exclude_none=True)) or {}
-        )
-    return {}
+        dumped: Any = model_dump(by_alias=True, mode="json", exclude_none=True)
+        if type(dumped) is dict:
+            return cast("dict[str, Any]", dumped)
+        return as_object(dumped) or {}
+    return as_object(value) or {}
 
 
 def result_of(reply: Mapping[str, Any] | None) -> dict[str, Any]:
@@ -388,6 +394,28 @@ def unpatch(owner: Any, name: str) -> None:
         delattr(owner, name)
     else:
         setattr(owner, name, original)
+
+
+def hinting_init(kind: str, original: Any) -> Any:
+    """Wrap a transport class's ``__init__`` so the session after it knows the URL.
+
+    The factory wrapper above does not reach a host that bound the factory's
+    name before the SDK was installed (``from ... import ...``); the class
+    attribute is read at call time, so this one does.
+    """
+
+    def __init__(self: Any, url: Any = None, *args: Any, **kwargs: Any) -> None:
+        original(self, url, *args, **kwargs)
+        hint = transport_hint.get()
+        # A factory hint resets itself and wins. A hint from an earlier
+        # transport object that no session read (its connect failed) must not
+        # name a server this session never talked to: the new object wins.
+        if hint is None or hint.once:
+            transport_hint.set(
+                TransportHint(kind, url if isinstance(url, str) else None, once=True)
+            )
+
+    return __init__
 
 
 def hinting_factory(kind: str, original: Any) -> Any:

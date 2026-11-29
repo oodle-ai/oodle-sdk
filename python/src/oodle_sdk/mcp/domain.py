@@ -62,7 +62,15 @@ class DomainAttributes:
         self._last_provider_warning: float | None = None
         self._static = self._clean(settings.attributes, "attributes")
 
-    def for_message(self, request: ProviderRequest, context: Context) -> dict[str, Any]:
+    @property
+    def wants_request(self) -> bool:
+        """True when a provider is set: only then does a message need the
+        ``ProviderRequest`` view, which the core would build on every message."""
+        return self._settings.attributes_provider is not None
+
+    def for_message(
+        self, request: ProviderRequest | None, context: Context
+    ) -> dict[str, Any]:
         """The domain attributes of one message, in precedence order."""
         values: dict[str, Any] = dict(self._static)
         for key in self._settings.baggage_attributes:
@@ -70,7 +78,7 @@ class DomainAttributes:
             if item is not None and is_attribute_value(item):
                 values[key] = item
         provider = self._settings.attributes_provider
-        if provider is not None:
+        if provider is not None and request is not None:
             values.update(self._from_provider(provider, request))
         return values
 

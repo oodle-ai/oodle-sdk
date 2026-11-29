@@ -209,6 +209,11 @@
           "type": "array",
           "items": { "$ref": "#/$defs/Metric" }
         },
+        "absent_metrics": {
+          "type": "array",
+          "description": "Instrument names that must have no data point at all after the exchange.",
+          "items": { "type": "string" }
+        },
         "log": {
           "type": "array",
           "items": {

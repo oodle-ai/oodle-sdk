@@ -18,7 +18,7 @@ from typing import Any
 
 import pytest
 
-from oodle_sdk.mcp import instrument
+from oodle_sdk.mcp import instrument, instrument_client
 from tests.live import lib
 from tests.live.conftest import Telemetry, mcp_major
 
@@ -258,3 +258,47 @@ async def test_session_duration_is_recorded_when_the_session_ends(
     assert len(points) == 1, points
     assert points[0][0]["network.protocol.name"] == "http"
     assert points[0][0]["network.transport"] == "tcp"
+
+
+@pytest.mark.skipif(mcp_major() != 1, reason="the stream-pair ClientSession is 1.x")
+async def test_a_client_names_the_server_from_the_transport_object(
+    telemetry: Telemetry,
+) -> None:
+    """The URL reaches the session also when the factory's name was bound early.
+
+    A host that wrote ``from mcp.client.streamable_http import
+    streamablehttp_client`` before the SDK was installed holds the original
+    factory; the transport object the factory builds is what the SDK sees.
+    The first session installs the SDK; a transport object that no session
+    read gives way to the next one; a session built without a transport must
+    not inherit the URL of the one before it.
+    """
+    import anyio
+    from mcp import ClientSession
+    from mcp.client.streamable_http import StreamableHTTPTransport
+
+    async def one_session(url: str | None) -> None:
+        if url is not None:
+            # A transport whose connect failed: no session read its hint.
+            StreamableHTTPTransport("http://127.0.0.1:2/mcp")
+            # What the (unpatched) factory builds right before the session.
+            StreamableHTTPTransport(url)
+        _to_client, read = anyio.create_memory_object_stream[Any](0)
+        write, _from_client = anyio.create_memory_object_stream[Any](0)
+        async with ClientSession(read, write) as session:
+            instrument_client(
+                session,
+                tracer_provider=telemetry.tracer_provider,
+                meter_provider=telemetry.meter_provider,
+            )
+
+    await one_session(None)
+    await one_session("http://127.0.0.1:1/mcp")
+    await one_session(None)
+    points = telemetry.metric_points("mcp.client.session.duration")
+    # The first session was entered before the SDK was installed, so its exit
+    # hook is the library's own and it records no point; the second names
+    # the server; the third, without a transport, must not inherit the URL.
+    addresses = [attrs.get("server.address") for attrs, _ in points]
+    assert addresses == ["127.0.0.1", None], points
+    assert points[0][0]["server.port"] == 1

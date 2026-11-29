@@ -13,6 +13,8 @@ own version; a line names the package it affects.
   attribute options), `spec/mcp/intent.md`, `spec/mcp/feedback.schema.json`,
   `spec/mcp/propagation.md`, the fixture format and the golden fixtures in
   `spec/fixtures/`.
+- spec: `absent_metrics` in the fixture format names instruments that must
+  record no point after an exchange; `notification_opens_no_span` uses it.
 - spec: the draft upstream proposal `spec/upstream/semconv-proposal.md` for
   `gen_ai.tool.call.intent` and the `gen_ai.feedback.*` group.
 - docs: the design record `docs/design/mcp.md`.
@@ -37,6 +39,17 @@ own version; a line names the package it affects.
   each call; the library adapter marks sessions that one task serves, so the
   stale-parent rule (P3) no longer depends on the session id header; client
   notifications on `mcp` 1.x get a span when `trace_notifications` is on.
+- python: an untraced message (a notification with `trace_notifications`
+  off) records no duration point; before, a point with empty attributes
+  could reach the histogram. The live tests cover the HTTP client span under
+  the server span (P4, `httpx` with its OpenTelemetry instrumentation). The
+  mcp 1.x adapter dumps each reply once and the core builds the provider's
+  request view only when a provider is set; `python/benchmarks/overhead.py`
+  measures the latency the SDK adds to one tool call.
+- python: a client names its server (`server.address`, `server.port`) also
+  when the host bound `streamablehttp_client` by name before it called
+  `instrument_client`: the hint now also comes from the transport object the
+  factory builds.
 
 - typescript: the pure core of `@oodle-ai/sdk/mcp` (`ServerCore`, `ClientCore`,
   the `toolSpan` helper), the constants module with the proposed names,

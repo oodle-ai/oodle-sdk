@@ -13,6 +13,8 @@ import asyncio
 import contextlib
 import json
 import logging
+import threading
+from collections.abc import Iterator
 from typing import Any
 
 import pytest
@@ -162,6 +164,64 @@ async def test_handler_spans_sit_under_the_server_span(telemetry: Telemetry) -> 
     assert inner.parent.span_id == server_span.context.span_id
     assert threaded.parent is not None
     assert threaded.parent.span_id == inner.context.span_id
+
+
+@contextlib.contextmanager
+def _local_http_server() -> Iterator[str]:
+    """A plain HTTP server on a free local port; yields its URL."""
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            body = b"pong"
+            self.send_response(200)
+            self.send_header("content-length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args: Any) -> None:
+            return None
+
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield f"http://127.0.0.1:{httpd.server_address[1]}/ping"
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+
+
+async def test_http_client_spans_sit_under_the_server_span(
+    telemetry: Telemetry,
+) -> None:
+    """P4: the HTTP client instrumentation picks the server span up as parent."""
+    pytest.importorskip("httpx")
+    httpx_instrumentation = pytest.importorskip("opentelemetry.instrumentation.httpx")
+    instrumentor = httpx_instrumentation.HTTPXClientInstrumentor()
+    instrumentor.instrument(tracer_provider=telemetry.tracer_provider)
+    try:
+        server = _server(telemetry)
+        instrument(
+            server,
+            tracer_provider=telemetry.tracer_provider,
+            meter_provider=telemetry.meter_provider,
+        )
+        with _local_http_server() as url:
+            async with lib.connect(server) as conn:
+                result = await conn.call_tool("fetch", {"url": url})
+    finally:
+        instrumentor.uninstrument()
+    assert result["content"][0]["text"] == "pong"
+    server_spans = telemetry.spans_named("tools/call fetch")
+    assert len(server_spans) == 1, [s.name for s in telemetry.spans()]
+    server_span = server_spans[0]
+    http_spans = [
+        s for s in telemetry.spans() if s.kind.name == "CLIENT" and s.name == "GET"
+    ]
+    assert len(http_spans) == 1, [s.name for s in telemetry.spans()]
+    assert http_spans[0].parent is not None
+    assert http_spans[0].parent.span_id == server_span.context.span_id
 
 
 async def test_concurrent_calls_keep_their_own_parents(telemetry: Telemetry) -> None:

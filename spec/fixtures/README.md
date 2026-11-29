@@ -115,6 +115,9 @@ so with an empty `spans` list.
 
 Points that the fixture does not list can exist only for instruments it does
 not name at all; for a named instrument, the listed points are all of them.
+`absent_metrics` names instruments that must have no point at all: it is the
+way to say that a message records nothing, which an empty `metrics` list
+alone does not say.
 
 ## Session metrics
 

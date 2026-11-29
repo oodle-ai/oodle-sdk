@@ -539,6 +539,7 @@ export function check(fixture: Json, run: Run): void {
   checkSpans(fixture, expect.spans as Json[], run);
   checkInvariants(fixture, run);
   checkMetrics(expect.metrics as Json[], run.metrics);
+  checkAbsentMetrics((expect.absent_metrics as string[] | undefined) ?? [], run.metrics);
   if ("log" in expect) {
     checkLogs(expect.log as Json[], run.logs);
   }
@@ -788,6 +789,17 @@ function checkMetrics(expected: Json[], actual: Map<string, MetricPoint[]>): voi
       );
     }
   });
+}
+
+function checkAbsentMetrics(names: string[], actual: Map<string, MetricPoint[]>): void {
+  for (const name of names) {
+    const points = actual.get(name) ?? [];
+    if (points.length > 0) {
+      throw new MismatchError(
+        `absent_metrics.${name}: expected no point, got ${show(points)}`,
+      );
+    }
+  }
 }
 
 function checkLogs(expected: Json[], records: LogRecord[]): void {

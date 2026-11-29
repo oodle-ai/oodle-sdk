@@ -38,6 +38,9 @@
       null
     ],
     "spans": [],
-    "metrics": []
+    "metrics": [],
+    "absent_metrics": [
+      "mcp.server.operation.duration"
+    ]
   }
 }
