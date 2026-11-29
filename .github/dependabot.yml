@@ -1,0 +1,12 @@
+# The release workflows pin every action to a commit; Dependabot moves the
+# pins through reviewed pull requests, so a new upstream release never runs
+# inside the publishing identity unseen.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]

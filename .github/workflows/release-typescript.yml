@@ -1,0 +1,104 @@
+name: release typescript
+
+# Publishes `@oodle-ai/sdk` to npm when a tag `typescript-vX.Y.Z` is pushed.
+# The publish job uses npm trusted publishing (OpenID Connect) and attaches
+# a provenance statement, so the package page shows the commit and the
+# workflow it was built from. No npm token is stored in the repository. The
+# `npm` environment holds the approval gate.
+#
+# Every action is pinned to a commit: this workflow holds the identity the
+# registry trusts, and a moving tag would let an upstream change run inside
+# it. Dependabot moves the pins through reviewed pull requests.
+
+on:
+  push:
+    tags: ["typescript-v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and check the package
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: typescript
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          # The job never pushes; the token must not stay in .git/config
+          # while the tests and the e2e run.
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          # The same major as the publish job: one Node on the whole path.
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: typescript/package-lock.json
+      # The tag names the version; the package must agree, or a wrong tag
+      # publishes the wrong version.
+      - name: Check that the tag matches the package version
+        run: |
+          tag="${GITHUB_REF_NAME#typescript-v}"
+          version="$(node -p "require('./package.json').version")"
+          test "$tag" = "$version" || { echo "tag $tag != package.json version $version"; exit 1; }
+      - run: npm ci
+      - run: npm run lint && npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - run: npm run e2e
+      - run: npm pack
+      # The tarball must carry every file the `exports` map names (both
+      # module systems and their types) and the license files. The list
+      # comes from package.json, so the check cannot drift from the map.
+      - run: |
+          tar -tzf oodle-ai-sdk-*.tgz > files.txt
+          node - <<'EOF'
+          const { readFileSync } = require("node:fs");
+          const pkg = require("./package.json");
+          const files = new Set(readFileSync("files.txt", "utf8").split("\n"));
+          const needed = new Set(["package/LICENSE", "package/NOTICE"]);
+          const walk = (value) => {
+            if (typeof value === "string") {
+              if (value.startsWith("./dist/")) needed.add(`package/${value.slice(2)}`);
+            } else if (value && typeof value === "object") {
+              Object.values(value).forEach(walk);
+            }
+          };
+          walk(pkg.exports);
+          const missing = [...needed].filter((f) => !files.has(f));
+          if (missing.length > 0) {
+            console.error("missing from the tarball:", missing);
+            process.exit(1);
+          }
+          console.log("ok", needed.size, "files present");
+          EOF
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: npm-package
+          path: typescript/oodle-ai-sdk-*.tgz
+
+  publish:
+    name: Publish to npm
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: npm
+      url: https://www.npmjs.com/package/@oodle-ai/sdk
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24"
+          registry-url: https://registry.npmjs.org
+      # Trusted publishing needs npm 11.5.1 or later; Node 24 bundles a
+      # newer npm, and this check stops the job when a runner image does not.
+      - run: |
+          npm --version
+          node -e "const [a,b,c]=require('child_process').execSync('npm --version').toString().trim().split('.').map(Number); if (a<11 || (a===11 && (b<5 || (b===5 && c<1)))) { console.error('npm too old for trusted publishing'); process.exit(1) }"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: npm-package
+      - run: npm publish oodle-ai-sdk-*.tgz --provenance --access public
