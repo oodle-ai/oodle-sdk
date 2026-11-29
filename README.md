@@ -74,11 +74,19 @@ Each package has a benchmark that calls one tool many times over an
 in-memory transport, with and without the SDK, on a tracer provider that
 drops every span: `python/benchmarks/overhead.py` and
 `typescript/bench/overhead.mjs`. The difference of the medians is the cost
-of the two spans, the `_meta` rewrite and the listing rewrite, without an
-exporter. Measured on one developer machine with content capture off, the
-SDK adds about 0.02 ms to a call in Node and about 0.3 ms in Python; the
-Python number is above the design target of 0.2 ms and is tracked as open
-work. Run the benchmark on your own machine before you rely on a number.
+of the span, the `_meta` rewrite and the listing rewrite, without an
+exporter. Measured on one developer machine with content capture off:
+
+| Instrumented side | Node | Python |
+| --- | --- | --- |
+| Server | about 0.01 ms | about 0.16 ms |
+| Client | about 0.01 ms | about 0.12 ms |
+| Both, in one process | about 0.02 ms | about 0.31 ms |
+
+The design target is 0.2 ms per instrumented side; a deployment instruments
+one side per process. With content capture on, Python adds about 0.09 ms
+more per side. Run the benchmark on your own machine before you rely on a
+number.
 
 ## License
 

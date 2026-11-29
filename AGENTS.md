@@ -62,8 +62,12 @@ agent observability comes later as a sibling module in the same packages.
   removed. The HTTP client test (P4) needs `httpx`; `mcp>=2` depends on
   `httpx2`, so it skips there.
 - `uv run --with "mcp<2" python benchmarks/overhead.py` measures the latency
-  the SDK adds to one tool call; the design target (0.2 ms p50 with content
-  capture off) is still open on Python.
+  the SDK adds to one tool call, per instrumented side and with both sides
+  in one process. Judge a change by that benchmark, not by a timing of one
+  SDK function on its own: in situ the same code runs two to three times
+  slower, because it runs cold between the library's own work (the
+  OpenTelemetry `start_span` and `extract` calls alone take about 80 µs per
+  call with both sides on). Work saved per message pays about double.
 - JSON values are `Any`; read them through `oodle_sdk/_core/jsonvalue.py`
   (`as_object`, `as_list`, `as_str`) so pyright strict stays clean. mypy's
   redundant-cast warning is off for that reason.

@@ -24,7 +24,14 @@ Client side::
 from __future__ import annotations
 
 import time
-from collections.abc import Callable, Generator, Iterable, Mapping
+from collections.abc import (
+    Callable,
+    Container,
+    Generator,
+    Iterable,
+    Mapping,
+)
+from collections.abc import Set as AbstractSet
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
@@ -66,12 +73,28 @@ TRACER_NAME = "oodle_sdk.mcp"
 Names = Callable[[], Iterable[str]] | Iterable[str]
 
 
-def _names(source: Names | None) -> set[str] | None:
+def _names(source: Names | None) -> AbstractSet[str] | None:
     if source is None:
         return None
-    if callable(source):
-        return set(source())
-    return set(source)
+    names = source() if callable(source) else source
+    if isinstance(names, AbstractSet):
+        # A set, a frozenset or a dict keys view answers ``in`` as it is; a
+        # copy on every message would cost what the guard saves.
+        return names
+    return set(names)
+
+
+class _Either:
+    """Membership in one of two containers, without a union built per message."""
+
+    __slots__ = ("_first", "_second")
+
+    def __init__(self, first: Container[object], second: Container[object]) -> None:
+        self._first = first
+        self._second = second
+
+    def __contains__(self, item: object) -> bool:
+        return item in self._first or item in self._second
 
 
 class ServerRegistry:
@@ -96,12 +119,12 @@ class ServerRegistry:
         self._learned_tools: set[str] | None = None
         self._learned_prompts: set[str] | None = None
 
-    def known_tools(self) -> set[str] | None:
+    def known_tools(self) -> AbstractSet[str] | None:
         if self._tools is None:
             return self._learned_tools
         return _names(self._tools)
 
-    def known_prompts(self) -> set[str] | None:
+    def known_prompts(self) -> AbstractSet[str] | None:
         if self._prompts is None:
             return self._learned_prompts
         return _names(self._prompts)
@@ -545,8 +568,10 @@ class ServerCore(_CoreBase):
             )
         facts.domain = self.domain.for_message(request, parent)
 
-        attrs = dict(facts.domain)
-        attrs.update(self._target_attributes(facts, transport))
+        attrs = self._target_attributes(facts, transport)
+        if facts.domain:
+            # A domain key never overrides an attribute the SDK set.
+            attrs = {**facts.domain, **attrs}
         self._request_id_attr(message, attrs)
         version = self._protocol_version(params, meta, transport)
         if version:
@@ -744,9 +769,9 @@ class ServerCore(_CoreBase):
             semconv.GEN_AI_FEEDBACK_SEVERITY: report.severity,
         }
         if report.tool_name:
-            known = self.registry.known_tools()
+            known: Container[str] | None = self.registry.known_tools()
             if known is not None:
-                known = known | self.feedback.tool_names()
+                known = _Either(known, self.feedback.tool_names())
             counter_attrs[semconv.GEN_AI_FEEDBACK_TOOL_NAME] = guard(
                 report.tool_name, known
             )
@@ -759,14 +784,19 @@ class ServerCore(_CoreBase):
     def rewrite_reply(
         self, inbound: InboundMessage, reply: Mapping[str, Any] | None
     ) -> dict[str, Any] | None:
-        """Give the reply the client must see: listing, instructions, hint."""
+        """Give the reply the client must see: listing, instructions, hint.
+
+        A reply the core leaves as it is comes back as the same object, so an
+        adapter can see by identity that the library's response can go out
+        untouched.
+        """
         if reply is None:
             return None
-        out = dict(reply)
-        result = as_object(out.get("result"))
+        result = as_object(reply.get("result"))
         if result is None:
-            return out
+            return reply if isinstance(reply, dict) else dict(reply)
         method = inbound.facts.method
+        new_result: dict[str, Any] | None = None
         listed = as_list(result.get("tools"))
         if method == semconv.METHOD_TOOLS_LIST and listed is not None:
             tools = self.intent.add_to_listing(listed)
@@ -777,7 +807,7 @@ class ServerCore(_CoreBase):
                 if name is not None:
                     present.add(name)
             tools.extend(t for t in self.feedback.listing() if t["name"] not in present)
-            out["result"] = {**result, "tools": tools}
+            new_result = {**result, "tools": tools}
             self.registry.learn_tools(self._names_in(tools))
         elif method == semconv.METHOD_PROMPTS_LIST:
             prompts = as_list(result.get("prompts"))
@@ -788,7 +818,7 @@ class ServerCore(_CoreBase):
             if extra:
                 own = as_str(result.get("instructions"))
                 text = f"{own}\n\n{extra}" if own else extra
-                out["result"] = {**result, "instructions": text}
+                new_result = {**result, "instructions": text}
         elif (
             method == semconv.METHOD_TOOLS_CALL
             and inbound.dispatch is not None
@@ -797,11 +827,13 @@ class ServerCore(_CoreBase):
             hint = self.feedback.bug_hint()
             content = as_list(result.get("content"))
             if hint and content is not None and not self._has_text(content, hint):
-                out["result"] = {
+                new_result = {
                     **result,
                     "content": [*content, {"type": "text", "text": hint}],
                 }
-        return out
+        if new_result is None:
+            return reply if isinstance(reply, dict) else dict(reply)
+        return {**reply, "result": new_result}
 
     @staticmethod
     def _names_in(items: list[Any]) -> set[str]:
@@ -822,9 +854,9 @@ class ServerCore(_CoreBase):
         return False
 
     def record_duration(self, op: _Operation, seconds: float) -> None:
-        known_tools = self.registry.known_tools()
+        known_tools: Container[str] | None = self.registry.known_tools()
         if known_tools is not None:
-            known_tools = known_tools | self.feedback.tool_names()
+            known_tools = _Either(known_tools, self.feedback.tool_names())
         attrs = metric_attributes(
             op.facts.attributes,
             known_tools=known_tools,
@@ -905,8 +937,10 @@ class ClientCore(_CoreBase):
                     session_id=session.session_id,
                 )
             facts.domain = self.domain.for_message(request, ambient)
-            attrs = dict(facts.domain)
-            attrs.update(self._target_attributes(facts, transport))
+            attrs = self._target_attributes(facts, transport)
+            if facts.domain:
+                # A domain key never overrides an attribute the SDK set.
+                attrs = {**facts.domain, **attrs}
             self._request_id_attr(message, attrs)
             version = (
                 params.get("protocolVersion")
@@ -935,12 +969,12 @@ class ClientCore(_CoreBase):
         # Every other key the caller set stays.
         carrier: dict[str, str] = {}
         propagate.inject(carrier, context=ctx)
-        new_meta = {
-            k: v
-            for k, v in meta.items()
-            if k not in propagate.get_global_textmap().fields
-        }
-        new_meta.update(carrier)
+        if meta:
+            owned = propagate.get_global_textmap().fields
+            new_meta = {k: v for k, v in meta.items() if k not in owned}
+            new_meta.update(carrier)
+        else:
+            new_meta = carrier
         wire = dict(message)
         if new_meta:
             wire["params"] = {**params, "_meta": new_meta}

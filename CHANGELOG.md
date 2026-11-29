@@ -56,6 +56,14 @@ own version; a line names the package it affects.
   mcp 1.x adapter dumps each reply once and the core builds the provider's
   request view only when a provider is set; `python/benchmarks/overhead.py`
   measures the latency the SDK adds to one tool call.
+- python: less work per message in the mcp 1.x adapter and the core: the
+  rewrite of one params field (the intent removed, `_meta` added) is set on
+  the params model in place instead of a validation of the whole request;
+  the cardinality guard reads the tool and prompt names as a live view and
+  builds no set per message; a reply the core leaves as it is comes back as
+  the same object. `benchmarks/overhead.py` reports the added latency per
+  instrumented side (about 0.16 ms server, 0.12 ms client, content capture
+  off) and with both sides in one process.
 - python: a client names its server (`server.address`, `server.port`) also
   when the host bound `streamablehttp_client` by name before it called
   `instrument_client`: the hint now also comes from the transport object the

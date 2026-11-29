@@ -514,3 +514,52 @@ async def test_library_span_middleware_is_replaced(telemetry: Telemetry) -> None
     kinds: list[type] = [type(mw) for mw in low.middleware]
     assert OpenTelemetryMiddleware in kinds
     assert OodleServerMiddleware not in kinds
+
+
+@pytest.mark.skipif(mcp_major() != 1, reason="the typed request models are 1.x")
+def test_a_changed_field_is_set_on_the_params_in_place() -> None:
+    """The adapter rewrites one params field without a validation of the request.
+
+    The server removes the intent from the arguments; the client adds the
+    trace context to ``_meta``. Any other difference, or a request without a
+    params object, goes through the library's validation.
+    """
+    from mcp import types
+
+    from oodle_sdk.mcp._hooks.mcp_v1 import _raw_request, _retyped
+
+    request = types.ClientRequest(
+        types.CallToolRequest(
+            method="tools/call",
+            params=types.CallToolRequestParams(
+                name="add", arguments={"a": 1, "intent": "sum"}
+            ),
+        )
+    )
+    raw = _raw_request(1, request)
+    dispatch = {**raw, "params": {**raw["params"], "arguments": {"a": 1}}}
+    same = _retyped(request, dispatch, raw["params"], types)
+    assert same is request
+    assert request.root.params.arguments == {"a": 1}
+
+    meta = {"traceparent": "00-" + "1" * 32 + "-" + "2" * 16 + "-01"}
+    wire = {**raw, "params": {**raw["params"], "_meta": meta}}
+    same = _retyped(request, wire, raw["params"], types)
+    assert same is request
+    dumped = request.model_dump(by_alias=True, mode="json", exclude_none=True)
+    assert dumped["params"]["_meta"] == meta
+
+    # Another key changed: a rebuilt request, not the same object.
+    renamed = {**raw, "params": {**raw["params"], "name": "mul"}}
+    rebuilt = _retyped(request, renamed, raw["params"], types)
+    assert rebuilt is not request
+    assert rebuilt.root.params.name == "mul"
+
+    # No params object to set a field on: rebuilt with the new params.
+    listing = types.ClientRequest(types.ListToolsRequest(method="tools/list"))
+    raw = _raw_request(2, listing)
+    wire = {**raw, "params": {"_meta": meta}}
+    rebuilt = _retyped(listing, wire, {}, types)
+    assert rebuilt is not listing
+    dumped = rebuilt.model_dump(by_alias=True, mode="json", exclude_none=True)
+    assert dumped["params"]["_meta"] == meta

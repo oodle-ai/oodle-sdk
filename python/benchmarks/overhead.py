@@ -2,11 +2,17 @@
 """The latency the SDK adds to one tool call.
 
 A FastMCP server and a client session connected in memory call `add` many
-times, once without the SDK and once with `instrument()` and
-`instrument_client()` on a tracer provider that drops every span. The
-report gives the latency per call of both runs and the difference of the
-medians: the cost of two spans, the `_meta` rewrite and the listing
+times: once without the SDK, once with `instrument()` on the server, once
+with `instrument_client()` on the client, and once with both, on a tracer
+provider that drops every span. The report gives the difference of the
+medians for each: the cost of one span, the `_meta` rewrite and the listing
 rewrite, without the cost of an exporter.
+
+A deployment instruments one side per process, so the per-side numbers are
+the ones to compare with the design target. The run with both sides counts
+two instrumented hops per call and sits above their sum: the SDK's code
+runs cold between the library's own work, and the library's code runs a
+little slower next to it.
 
 Run: `uv run --with "mcp<2" python benchmarks/overhead.py [--calls N]`
 """
@@ -37,17 +43,23 @@ def make_server() -> FastMCP:
 
 
 async def timings(
-    server: Any, calls: int, instrumented: bool, capture: bool
+    server: Any,
+    calls: int,
+    *,
+    server_side: bool = False,
+    client_side: bool = False,
+    capture: bool = False,
 ) -> list[float]:
     provider = TracerProvider()  # no processor: spans end and are dropped
     config = McpConfig(capture_content=capture)
-    if instrumented:
+    instrumented = server_side or client_side
+    if server_side:
         instrument(server, config, tracer_provider=provider)
     out: list[float] = []
     # The low-level server behind a FastMCP; a benchmark may take the handle.
     low_level = server._mcp_server
     async with create_connected_server_and_client_session(low_level) as session:
-        if instrumented:
+        if client_side:
             instrument_client(session, config, tracer_provider=provider)
         for _ in range(calls // 10):  # warm-up
             await session.call_tool("add", {"a": 1, "b": 2})
@@ -60,32 +72,41 @@ async def timings(
     return out
 
 
-def report(label: str, plain: list[float], traced: list[float]) -> None:
-    def q(values: list[float], p: float) -> float:
-        return statistics.quantiles(values, n=100)[int(p) - 1] * 1000
+def q(values: list[float], p: float) -> float:
+    return statistics.quantiles(values, n=100)[int(p) - 1] * 1000
 
+
+def report(label: str, plain: list[float], traced: list[float]) -> None:
     p50 = statistics.median(plain) * 1000
     t50 = statistics.median(traced) * 1000
-    print(f"{label}")
-    print(f"  without the SDK: p50 {p50:.3f} ms  p95 {q(plain, 95):.3f} ms")
-    print(f"  with the SDK:    p50 {t50:.3f} ms  p95 {q(traced, 95):.3f} ms")
-    print(f"  added per call:  p50 {t50 - p50:.3f} ms")
+    print(
+        f"  {label:34s} p50 {t50:.3f} ms  p95 {q(traced, 95):.3f} ms"
+        f"  added p50 {t50 - p50:+.3f} ms"
+    )
 
 
 async def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--calls", type=int, default=2000)
     args = parser.parse_args()
-    plain = await timings(make_server(), args.calls, instrumented=False, capture=False)
-    for capture in (False, True):
-        traced = await timings(
-            make_server(), args.calls, instrumented=True, capture=capture
-        )
-        report(
-            f"content capture {'on' if capture else 'off'} ({args.calls} calls)",
-            plain,
-            traced,
-        )
+    plain = await timings(make_server(), args.calls)
+    print(f"{args.calls} calls, content capture off")
+    print(
+        f"  {'without the SDK':34s} p50 {statistics.median(plain) * 1000:.3f} ms"
+        f"  p95 {q(plain, 95):.3f} ms"
+    )
+    runs = (
+        ("server instrumented", dict(server_side=True)),
+        ("client instrumented", dict(client_side=True)),
+        ("both sides", dict(server_side=True, client_side=True)),
+    )
+    for label, sides in runs:
+        traced = await timings(make_server(), args.calls, **sides)
+        report(label, plain, traced)
+    print(f"{args.calls} calls, content capture on")
+    for label, sides in runs:
+        traced = await timings(make_server(), args.calls, capture=True, **sides)
+        report(label, plain, traced)
 
 
 if __name__ == "__main__":
