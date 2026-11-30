@@ -62,8 +62,12 @@ agent observability comes later as a sibling module in the same packages.
   removed. The HTTP client test (P4) needs `httpx`; `mcp>=2` depends on
   `httpx2`, so it skips there.
 - `uv run --with "mcp<2" python benchmarks/overhead.py` measures the latency
-  the SDK adds to one tool call; the design target (0.2 ms p50 with content
-  capture off) is still open on Python.
+  the SDK adds to one tool call, per instrumented side and with both sides
+  in one process. Judge a change by that benchmark, not by a timing of one
+  SDK function on its own: a saving in the SDK's code shows about two times
+  larger in the benchmark, and the OpenTelemetry calls themselves
+  (`start_span`, `extract`, `inject`, `end`, the histogram records) are a
+  floor no adapter change moves.
 - JSON values are `Any`; read them through `oodle_sdk/_core/jsonvalue.py`
   (`as_object`, `as_list`, `as_str`) so pyright strict stays clean. mypy's
   redundant-cast warning is off for that reason.
@@ -97,6 +101,24 @@ agent observability comes later as a sibling module in the same packages.
 - `npm run e2e` runs the zero-code mode on the built package under plain
   Node, once with `require` and once with `--import`; vitest loads modules
   itself, so it cannot cover those paths.
+
+## Cross-language e2e (`e2e/cross-language/`)
+
+- `run.py` is stdlib only and builds its own `.venv` with `uv` on the first
+  run: the client scripts spawn the server with the library's default
+  environment (a short allow-list), so the server command must be a plain
+  interpreter path, not `uv run`. Pass `--python` to use another one.
+- The Node side links the TypeScript package with `file:../../typescript`;
+  the link needs `npm run build` there first. Two copies of
+  `@opentelemetry/api` load (one per `node_modules`); they share one global
+  registry, so the providers and the propagator still meet.
+- Both sides write the same span record (`spans_sink.py`, `spans_sink.mjs`);
+  change both when the record changes.
+- Over HTTP the Python client passes `server_url` to `instrument_client`:
+  the transport object is built before the process instruments its first
+  session, so the SDK's URL hint cannot reach it. A host that installs the
+  SDK first (zero-code mode, or an `instrument()` earlier in the process)
+  does not need it.
 
 ## Public repository
 

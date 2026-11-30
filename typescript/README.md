@@ -92,7 +92,8 @@ npm run build
 
 Node 22.15 or later. The fixture tests read `../spec/fixtures/*.json`;
 change a fixture before you change behaviour. `npm run format` formats and
-fixes with Biome.
+fixes with Biome. After `npm run build`, `node bench/overhead.mjs` measures
+the latency the SDK adds to one tool call.
 
 ## Content capture is on by default
 

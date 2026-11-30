@@ -18,8 +18,11 @@ Hook points:
   through a context variable, since the session has no reference to the
   server.
 * ``ClientSession.send_request`` builds the wire message from the typed
-  request; the adapter rebuilds the request from the core's wire form, so
-  ``_meta`` carries the trace context.
+  request; the adapter gives it the core's wire form, so ``_meta`` carries
+  the trace context. When ``_meta`` is the only change, it is set on the
+  caller's own request model: a host that keeps a model and sends it again
+  sees the trace context of each send on it, the keys the propagator owns
+  overwritten each time.
 
 Standalone ``fastmcp`` 2.x subclasses these classes, so the same patches
 cover it.
@@ -29,16 +32,24 @@ from __future__ import annotations
 
 import contextlib
 import inspect
-from collections.abc import AsyncGenerator, Callable, Iterable
+from collections.abc import (
+    AsyncGenerator,
+    Callable,
+    Collection,
+    Iterable,
+    KeysView,
+    Mapping,
+)
 from contextlib import asynccontextmanager
 from contextvars import ContextVar
 from importlib import import_module
 from typing import Any, cast
 
+from oodle_sdk._core.jsonvalue import as_object
 from oodle_sdk.mcp._hooks import common
 from oodle_sdk.mcp._hooks.common import FAILED, Hooks, ServerSessionClock, guarded
 from oodle_sdk.mcp.core import InboundMessage, ServerCore, ServerRegistry
-from oodle_sdk.mcp.message import TransportInfo
+from oodle_sdk.mcp.message import TransportInfo, params_of
 
 _hooks: Hooks | None = None
 # The server that is running the session under construction.
@@ -79,13 +90,23 @@ def registry_for(server: Any) -> ServerRegistry:
         # be read at call time, every tool name passes the guard.
         return ServerRegistry(tools=None, prompts=None)
 
-    def tool_names() -> set[str]:
+    # The managers keep their items in a dict by name. Its keys view is a live
+    # view, so a tool registered after start is known without a list built
+    # on every message. A manager that stores items another way is listed.
+    tool_keys = _keys_view(getattr(tools, "_tools", None))
+    prompt_keys = _keys_view(getattr(prompts, "_prompts", None))
+
+    def tool_names() -> Collection[str]:
+        if tool_keys is not None:
+            return tool_keys
         items = cast("Iterable[Any]", list_tools())
         return {str(t.name) for t in items}
 
-    def prompt_names() -> set[str]:
+    def prompt_names() -> Collection[str]:
         if not callable(list_prompts) or inspect.iscoroutinefunction(list_prompts):
             return set()
+        if prompt_keys is not None:
+            return prompt_keys
         items = cast("Iterable[Any]", list_prompts())
         return {str(p.name) for p in items}
 
@@ -96,6 +117,13 @@ def registry_for(server: Any) -> ServerRegistry:
     )
 
 
+def _keys_view(items: Any) -> KeysView[str] | None:
+    """The live keys view of a dict of items by name, or None."""
+    if isinstance(items, dict):
+        return cast("dict[str, Any]", items).keys()
+    return None
+
+
 # -- transport facts ------------------------------------------------------------------
 
 
@@ -103,6 +131,10 @@ def _transport(message_metadata: Any, clock: ServerSessionClock) -> TransportInf
     request = getattr(message_metadata, "request_context", None)
     http = common.http_info_from_request(request) if request is not None else None
     if http is None:
+        last = clock.last_transport
+        if last is not None and last.http is None:
+            # A pipe carries no facts per message; one object serves them all.
+            return last
         transport = TransportInfo(kind="stdio", session=clock.state)
     else:
         if clock.state.session_id is None:
@@ -150,7 +182,11 @@ def _rebuild(
     """
     if reply is None or dumped is None:
         return response
-    result = common.result_of(reply)
+    raw = reply.get("result")
+    if raw is dumped:
+        # The core gave the reply back as it was: nothing to rebuild.
+        return response
+    result = as_object(raw) or {}
     if result == dumped:
         return response
     return _revalidated(response, result)
@@ -165,10 +201,66 @@ def _revalidated(model: Any, body: dict[str, Any]) -> Any:
     return model_cls(cast(Any, type(root)).model_validate(body))
 
 
-def _retyped(model: Any, dispatch: dict[str, Any]) -> Any:
-    """The typed request with the params the core wants the handler to see."""
+def _retyped(
+    model: Any, dispatch: dict[str, Any], before: Mapping[str, Any], types: Any
+) -> Any:
+    """The typed request with the params the core wants the library to see.
+
+    The core's rewrites touch one field of the params: the server removes the
+    intent from ``arguments``, the client adds the trace context to
+    ``_meta``. Those are set on the params model in place, which costs a
+    fraction of a validation of the whole request. Any other difference
+    rebuilds the request through the library's own validation.
+    """
+    after = as_object(dispatch.get("params"))
+    params = getattr(getattr(model, "root", model), "params", None)
+    if (
+        after is not None
+        and params is not None
+        and _assign_params(params, before, after, types)
+    ):
+        return model
     body = {k: v for k, v in dispatch.items() if k in ("method", "params")}
     return _revalidated(model, body)
+
+
+def _assign_params(
+    params: Any, before: Mapping[str, Any], after: Mapping[str, Any], types: Any
+) -> bool:
+    """Set the changed params fields on the model.
+
+    False, and the model untouched, when a changed field is not one the
+    adapter knows: every field is checked before the first one is set, so a
+    fallback to the library's validation starts from the model as it was.
+    """
+    model_cls = cast(Any, type(params))
+    fields: Mapping[str, Any] = getattr(model_cls, "model_fields", {})
+    if not fields:
+        return False
+    keys: set[str] = set(before) | set(after)
+    assignments: list[tuple[str, Any]] = []
+    for key in keys:
+        if before.get(key) == after.get(key):
+            continue
+        if key == "arguments" and "arguments" in fields:
+            value = after.get("arguments")
+            if value is not None and not isinstance(value, dict):
+                return False
+            assignments.append(("arguments", cast(Any, value)))
+        elif key == "_meta" and "meta" in fields:
+            raw_meta = after.get("_meta")
+            meta = as_object(raw_meta)
+            if meta is None and raw_meta is not None:
+                return False
+            value = (
+                None if meta is None else types.RequestParams.Meta.model_validate(meta)
+            )
+            assignments.append(("meta", value))
+        else:
+            return False
+    for name, value in assignments:
+        setattr(params, name, value)
+    return True
 
 
 # -- server side ----------------------------------------------------------------------
@@ -347,7 +439,7 @@ def _make_handle_request(original: Any, types: Any) -> Any:
             )
             return None
         if inbound.dispatch.get("params") != raw.get("params"):
-            retyped = guarded(_retyped, req, inbound.dispatch)
+            retyped = guarded(_retyped, req, inbound.dispatch, params_of(raw), types)
             if retyped is not FAILED:
                 req = retyped
         try:
@@ -425,7 +517,7 @@ def _make_client_aexit(original: Any) -> Any:
     return __aexit__
 
 
-def _make_send_request(original: Any, mcp_error: type[Exception]) -> Any:
+def _make_send_request(original: Any, mcp_error: type[Exception], types: Any) -> Any:
     async def send_request(
         self: Any, request: Any, result_type: Any, *args: Any, **kwargs: Any
     ) -> Any:
@@ -438,7 +530,7 @@ def _make_send_request(original: Any, mcp_error: type[Exception]) -> Any:
         if outbound is FAILED:
             return await original(self, request, result_type, *args, **kwargs)
         if outbound.wire.get("params") != raw.get("params"):
-            retyped = guarded(_retyped, request, outbound.wire)
+            retyped = guarded(_retyped, request, outbound.wire, params_of(raw), types)
             if retyped is not FAILED:
                 request = retyped
         try:
@@ -509,7 +601,7 @@ def install(hooks: Hooks) -> None:
         return _make_received_request(original, types)
 
     def send_request(original: Any) -> Any:
-        return _make_send_request(original, mcp_error)
+        return _make_send_request(original, mcp_error, types)
 
     def handle_message(original: Any) -> Any:
         return _make_handle_message(original, types)

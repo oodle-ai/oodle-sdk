@@ -22,6 +22,12 @@ own version; a line names the package it affects.
   on tag push, with PyPI and npm trusted publishing behind an environment
   approval, every action pinned to a commit and moved by Dependabot, and
   `docs/releasing.md`.
+- e2e: the cross-language end-to-end test (`e2e/cross-language`): a client
+  in one language with a server in the other, over stdio and over streamable
+  HTTP, both instrumented, give one trace with the client span as the parent;
+  all four pairings run in CI on both transports.
+- python, typescript: an overhead benchmark per package
+  (`python/benchmarks/overhead.py`, `typescript/bench/overhead.mjs`).
 - python: the pure core of `oodle_sdk.mcp` (`ServerCore`, `ClientCore`, the
   `execute_tool` helper span), the constants module with the proposed names,
   configuration, content redaction and limits, domain attributes, intent,
@@ -50,6 +56,15 @@ own version; a line names the package it affects.
   mcp 1.x adapter dumps each reply once and the core builds the provider's
   request view only when a provider is set; `python/benchmarks/overhead.py`
   measures the latency the SDK adds to one tool call.
+- python: less work per message in the mcp 1.x adapter and the core: the
+  rewrite of one params field (the intent removed, `_meta` added) is set on
+  the params model in place instead of a validation of the whole request;
+  the cardinality guard reads the tool and prompt names as a live view and
+  builds no set per message; a reply the core leaves as it is comes back as
+  the same object. `benchmarks/overhead.py` reports the added latency per
+  instrumented side (about 0.17 ms server, 0.13 ms client, content capture
+  off) and with both sides in one process; `typescript/bench/overhead.mjs`
+  reports the same four runs.
 - python: a client names its server (`server.address`, `server.port`) also
   when the host bound `streamablehttp_client` by name before it called
   `instrument_client`: the hint now also comes from the transport object the

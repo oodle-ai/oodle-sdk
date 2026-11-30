@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Container
 from typing import Any
 
 from opentelemetry import metrics
@@ -81,7 +82,7 @@ class Instruments:
         return self._feedback
 
 
-def guard(value: str | None, known: set[str] | frozenset[str] | None) -> str | None:
+def guard(value: str | None, known: Container[str] | None) -> str | None:
     """Keep a value the server knows; replace any other with _OTHER.
 
     ``known`` is None when the set is not known yet (a client before its
@@ -95,8 +96,8 @@ def guard(value: str | None, known: set[str] | frozenset[str] | None) -> str | N
 def metric_attributes(
     span_attributes: dict[str, Any],
     *,
-    known_tools: set[str] | frozenset[str] | None,
-    known_prompts: set[str] | frozenset[str] | None,
+    known_tools: Container[str] | None,
+    known_prompts: Container[str] | None,
     domain: dict[str, Any],
 ) -> dict[str, Any]:
     """The duration-metric attributes of one message."""

@@ -61,10 +61,35 @@ spec/        language-neutral contract: attributes, intent, feedback schema,
              propagation rules, golden fixtures shared by both languages,
              the draft upstream proposal
 docs/design  the design record
-python/      PyPI oodle-sdk      (phase 2)
-typescript/  npm @oodle-ai/sdk   (phase 3)
-examples/    runnable examples   (phase 4)
+python/      PyPI oodle-sdk
+typescript/  npm @oodle-ai/sdk
+e2e/         cross-language end-to-end test: a client in one language with
+             a server in the other, over stdio and streamable HTTP, gives
+             one trace
 ```
+
+## Overhead
+
+Each package has a benchmark that calls one tool many times over an
+in-memory transport, with and without the SDK, on a tracer provider that
+drops every span: `python/benchmarks/overhead.py` and
+`typescript/bench/overhead.mjs`. The difference of the medians is the cost
+of one span plus the `_meta` rewrite (client) or the listing rewrite
+(server), without an exporter. Each benchmark runs plain, server
+instrumented, client instrumented and both. Measured on one developer
+machine with content capture off:
+
+| Instrumented side | Node | Python |
+| --- | --- | --- |
+| Server | about 0.01 ms | about 0.17 ms |
+| Client | about 0.01 ms | about 0.13 ms |
+| Both, in one process | about 0.02 ms | about 0.32 ms |
+
+The design target is 0.2 ms per instrumented side; a deployment instruments
+one side per process. With content capture on, Python adds about 0.08 ms
+more per side. The numbers are medians of three runs of 3000 calls (Python)
+and one run of 10000 calls (Node); run the benchmark on your own machine
+before you rely on a number.
 
 ## License
 

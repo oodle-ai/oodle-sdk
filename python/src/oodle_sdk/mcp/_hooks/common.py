@@ -330,7 +330,18 @@ def http_info_from_request(request: Any) -> HttpInfo | None:
 
 
 def result_reply(request_id: Any, result: Mapping[str, Any] | None) -> dict[str, Any]:
-    body: dict[str, Any] = dict(result) if result is not None else {}
+    """A JSON-RPC result reply around ``result``.
+
+    A dict goes in as it is: the adapter sees by identity whether the core
+    gave the result back untouched.
+    """
+    body: dict[str, Any]
+    if result is None:
+        body = {}
+    elif type(result) is dict:
+        body = cast("dict[str, Any]", result)
+    else:
+        body = dict(result)
     return {"jsonrpc": "2.0", "id": request_id, "result": body}
 
 

@@ -49,7 +49,8 @@ uv run mypy && uv run pyright
 The fixture tests read `../spec/fixtures/*.json`; change a fixture before you
 change behaviour. The live tests in `tests/live` need an MCP library and skip
 without one: `uv run --with "mcp>=2" pytest tests/live`, or `--with "mcp<2"`,
-or `--with "fastmcp>=2,<3"`.
+or `--with "fastmcp>=2,<3"`. `uv run --with "mcp<2" python
+benchmarks/overhead.py` measures the latency the SDK adds to one tool call.
 
 ## Content capture is on by default
 
