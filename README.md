@@ -4,55 +4,254 @@ Open-source OpenTelemetry instrumentation from [Oodle](https://oodle.ai).
 
 The first module is MCP observability: traces and metrics for
 [Model Context Protocol](https://modelcontextprotocol.io) servers and clients,
-in TypeScript (`@oodle-ai/sdk/mcp`) and Python (`oodle_sdk.mcp`), plus agent
+in Python (`oodle_sdk.mcp`) and TypeScript (`@oodle-ai/sdk/mcp`), plus agent
 **intent** on each tool call and agent **feedback** tools (`report_bug`,
 `request_feature`). It sends data through the OpenTelemetry API, so any OTLP
 backend can receive it. A module for agent observability will follow.
 
-> **Status: in development.** No package is published yet. The
-> language-neutral contract is in [`spec/`](spec/) and the design is in
-> [`docs/design/mcp.md`](docs/design/mcp.md). The Python and TypeScript
-> packages follow.
+| Language | Package | Import | Works with |
+| --- | --- | --- | --- |
+| Python | PyPI [`oodle-sdk`](python/) | `oodle_sdk.mcp` | `mcp` 1.21.1 and later, `mcp` 2.x, `fastmcp` 2.x and 4.x |
+| TypeScript | npm [`@oodle-ai/sdk`](typescript/) | `@oodle-ai/sdk/mcp` | `@modelcontextprotocol/sdk` 1.13 and later, `@modelcontextprotocol/server` and `client` 2.x |
 
-| Language | Package | Import |
-| --- | --- | --- |
-| Python | PyPI `oodle-sdk` | `oodle_sdk.mcp` |
-| TypeScript | npm `@oodle-ai/sdk` | `@oodle-ai/sdk/mcp` |
+> **Status:** the first release, 0.1.0, is in preparation. Until it is on
+> PyPI and npm, build the package from this repository (see the *Develop*
+> section of each package README).
 
-## What it does
+## Quickstart: Python
 
-- One span for each JSON-RPC request, on every transport (stdio, streamable
-  HTTP), named and labeled by the
-  [OpenTelemetry GenAI conventions for MCP](https://github.com/open-telemetry/semantic-conventions-genai/blob/main/docs/gen-ai/mcp.md).
+```bash
+pip install "oodle-sdk[mcp]" opentelemetry-sdk opentelemetry-exporter-otlp-proto-http
+```
+
+```python
+from mcp.server.fastmcp import FastMCP
+from opentelemetry import metrics, trace
+from opentelemetry.exporter.otlp.proto.http.metric_exporter import OTLPMetricExporter
+from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
+from opentelemetry.sdk.metrics import MeterProvider
+from opentelemetry.sdk.metrics.export import PeriodicExportingMetricReader
+from opentelemetry.sdk.resources import Resource
+from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace.export import BatchSpanProcessor
+
+from oodle_sdk.mcp import FeedbackConfig, instrument
+
+# Standard OpenTelemetry setup: the SDK uses the global providers.
+resource = Resource.create({"service.name": "weather-mcp"})
+tracer_provider = TracerProvider(resource=resource)
+tracer_provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter()))
+trace.set_tracer_provider(tracer_provider)
+metrics.set_meter_provider(
+    MeterProvider(
+        resource=resource,
+        metric_readers=[PeriodicExportingMetricReader(OTLPMetricExporter())],
+    )
+)
+
+mcp = FastMCP("weather")
+
+
+@mcp.tool()
+def forecast(city: str) -> str:
+    """The forecast for one city."""
+    return f"Sunny in {city}"
+
+
+# One line: spans, metrics, the intent argument and the feedback tools.
+instrument(mcp, feedback=FeedbackConfig(team="the weather team"))
+mcp.run()
+```
+
+```bash
+export OTEL_EXPORTER_OTLP_ENDPOINT="https://<your OTLP endpoint>"
+export OTEL_EXPORTER_OTLP_HEADERS="<the headers your backend needs>"
+python server.py
+```
+
+Without a code change, `opentelemetry-instrument` loads the SDK through its
+entry point `oodle_mcp` and traces every server and client in the process:
+
+```bash
+pip install "oodle-sdk[mcp]" opentelemetry-distro opentelemetry-exporter-otlp-proto-http
+OTEL_SERVICE_NAME=weather-mcp OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf \
+  opentelemetry-instrument python server.py
+```
+
+## Quickstart: TypeScript
+
+```bash
+npm install @oodle-ai/sdk @opentelemetry/api @opentelemetry/sdk-node \
+  @opentelemetry/exporter-trace-otlp-http @opentelemetry/exporter-metrics-otlp-http
+```
+
+```ts
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { instrumentMcpServer } from "@oodle-ai/sdk/mcp";
+import { OTLPMetricExporter } from "@opentelemetry/exporter-metrics-otlp-http";
+import { OTLPTraceExporter } from "@opentelemetry/exporter-trace-otlp-http";
+import { PeriodicExportingMetricReader } from "@opentelemetry/sdk-metrics";
+import { NodeSDK } from "@opentelemetry/sdk-node";
+import { z } from "zod";
+
+// Standard OpenTelemetry setup: the SDK uses the global providers.
+const sdk = new NodeSDK({
+  serviceName: "weather-mcp",
+  traceExporter: new OTLPTraceExporter(),
+  metricReader: new PeriodicExportingMetricReader({ exporter: new OTLPMetricExporter() }),
+});
+sdk.start();
+
+const server = new McpServer({ name: "weather", version: "1.0.0" });
+server.registerTool(
+  "forecast",
+  { description: "The forecast for one city.", inputSchema: { city: z.string() } },
+  async ({ city }) => ({ content: [{ type: "text", text: `Sunny in ${city}` }] }),
+);
+
+// One line: spans, metrics, the intent argument and the feedback tools.
+instrumentMcpServer(server, { feedback: { team: "the weather team" } });
+await server.connect(new StdioServerTransport());
+```
+
+Without a code change, the register entry patches the MCP libraries as they
+load, and the OpenTelemetry Node auto-instrumentation entry sets up the
+export from the `OTEL_*` environment variables:
+
+```bash
+npm install @oodle-ai/sdk @opentelemetry/auto-instrumentations-node
+OTEL_SERVICE_NAME=weather-mcp \
+  node --import @opentelemetry/auto-instrumentations-node/register \
+       --import @oodle-ai/sdk/mcp/register server.mjs
+```
+
+## What you get
+
+- One `SERVER` span per JSON-RPC request on the server and one `CLIENT` span
+  per call on the client, on every transport (stdio, streamable HTTP), named
+  and labeled by the
+  [OpenTelemetry GenAI conventions for MCP](https://github.com/open-telemetry/semantic-conventions-genai/blob/main/docs/gen-ai/mcp.md):
+  `tools/call forecast`, `prompts/get summary`, `resources/read`, ...
+- The trace context travels from the client to the server in `params._meta`,
+  so an agent's prompt and every tool call it makes are **one trace**, also
+  over stdio and across languages (a TypeScript client and a Python server,
+  or the reverse). The handler runs in the server span's context, so the
+  HTTP and database spans it makes are its children.
 - Metrics `mcp.server.operation.duration`, `mcp.client.operation.duration`,
-  `mcp.server.session.duration` and `mcp.client.session.duration`.
-- Trace context from the client to the server through `params._meta`, so an
-  agent prompt and every tool call it makes are one trace.
-- An optional `intent` argument on each tool, recorded as
-  `gen_ai.tool.call.intent`.
-- `report_bug` and `request_feature` tools that an agent can call when a tool
-  fails it, recorded as `gen_ai.feedback.*` span attributes, a `gen_ai.feedback`
-  span event, a `gen_ai.feedback.reports` counter, a log line and an
-  `on_feedback` hook.
-- Domain attributes: the server author adds tenant, plan or caller attributes
-  of their own to every span, and chooses which of them also go on metrics.
-- Works with OpenTelemetry auto-instrumentation (`opentelemetry-instrument`,
-  `NodeSDK`, `--import`) or with one manual call.
+  `mcp.server.session.duration` and `mcp.client.session.duration`, with a
+  cardinality guard: a tool name the server did not register becomes
+  `_OTHER` on the metric, and stays as it is on the span.
+- **Intent:** every tool gets an optional `intent` argument ("why you call
+  this"). The SDK removes it before the handler runs and records it as
+  `gen_ai.tool.call.intent`. Grouped intents show what users try to do
+  with the tools.
+- **Feedback:** two tools, `report_bug` and `request_feature`, that an agent
+  calls when a tool fails it. A report becomes `gen_ai.feedback.*` span
+  attributes, a `gen_ai.feedback` span event, one count on the
+  `gen_ai.feedback.reports` counter, a log line and an `on_feedback` hook.
+  A failed tool result gets one more text item that names `report_bug`.
+- **Domain attributes:** the server author adds tenant, plan or caller
+  attributes of their own to every span, and chooses which of them also go
+  on the metrics.
+- Content capture (arguments, results, prompt variables, resource contents)
+  **on by default**, cut to a limit and with credential-like keys redacted.
 
-The SDK depends on the OpenTelemetry **API** only. It never creates a tracer
-or meter provider. It records no vendor-prefixed attribute: names come from
-the semantic conventions, or are proposed upstream and marked so
-([`spec/mcp/attributes.md`](spec/mcp/attributes.md), section 11).
+The SDK depends on the OpenTelemetry **API** and the instrumentation base
+only. It never creates a tracer or meter provider. It records no
+vendor-prefixed attribute: names come from the semantic conventions, or are
+proposed upstream and marked so.
+
+## Configuration
+
+Code options win over environment variables, which win over defaults. The
+Python names are below; TypeScript uses the same names in `camelCase`
+(`captureContent`, `attributesProvider`).
+
+| Option | Default | Environment | Meaning |
+| --- | --- | --- | --- |
+| `capture_content` | `True` | `OODLE_MCP_CAPTURE_CONTENT`, `OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT` | Record tool arguments, tool results, prompt variables and resource contents on spans. The environment can only turn it off. |
+| `max_content_chars` | `4000` | `OODLE_MCP_MAX_CONTENT_CHARS` | Code points kept per content attribute; a longer value ends with `... [cut from N chars]`. |
+| `redact_keys` | `[]` | | Keys whose values become `[REDACTED]`, added to the built-in list (`password`, `secret`, `token`, `apikey`, `authorization`, `cookie`, ...). |
+| `keep_keys` | `[]` | | Keys the built-in list must leave as they are (`next_token`, `page_token`). |
+| `trace_notifications` | `False` | | Also open a span for each JSON-RPC notification. |
+| `augment_instructions` | `True` | | Add a short text to the server instructions that asks the agent to send an intent and to report problems. |
+| `intent` | `True` | `OODLE_MCP_INTENT` | The intent argument. `IntentConfig(property, description, exclude_tools, recover_from_json_args)` for the details. |
+| `feedback` | `True` | `OODLE_MCP_FEEDBACK` | The feedback tools. `FeedbackConfig(report_bug, request_feature, team, bug_hint, log_reports, on_feedback, should_hint, ...)` for the details; `report_bug=None` turns one tool off. |
+| `attributes` | `{}` | | Domain attributes added to every span the SDK opens: values that do not change in a process (deployment, region). |
+| `attributes_provider` | none | | `provider(request) -> mapping`, called once per MCP message before the span starts, in that message's context. `request` gives the method, the tool or prompt name, the params, `_meta`, the client info, the session id and the HTTP headers. An exception or a bad value never fails the call. |
+| `baggage_attributes` | `[]` | | Baggage keys copied from the incoming context onto the span: a client or a gateway sends `tenant=...` once, and every server span in the trace gets it. |
+| `metric_attributes` | `[]` | | The domain keys that also go on the duration and feedback metrics. Empty by default: each value is a new series, so list keys with few values (a tenant id, never a user email). |
+
+Precedence among the domain sources: `attributes_provider` over
+`baggage_attributes` over `attributes`. A domain key never replaces an
+attribute the SDK set. Domain attributes go on the server and client spans,
+the `execute_tool` helper span, the feedback span and event, and reach the
+`on_feedback` hook as `report.attributes`.
+
+```python
+instrument(
+    mcp,
+    attributes={"deployment.environment.name": "production"},
+    attributes_provider=lambda request: {
+        "example.tenant": request.headers.get("x-tenant", "unknown"),
+    },
+    metric_attributes=["example.tenant"],
+)
+```
+
+## Attributes
+
+The full contract, with the source and the rules of each attribute, is
+[`spec/mcp/attributes.md`](spec/mcp/attributes.md). **Proposed** names have
+no convention yet; the draft proposal is
+[`spec/upstream/semconv-proposal.md`](spec/upstream/semconv-proposal.md),
+and every proposed name lives in one constants module per language, so an
+upstream rename is one change.
+
+| Attribute | On | Source | Value |
+| --- | --- | --- | --- |
+| `mcp.method.name` | server, client, metrics | semconv | `tools/call`, `prompts/get`, `initialize`, ... |
+| `jsonrpc.request.id` | server, client | semconv | The request id, as a string. |
+| `mcp.protocol.version` | server, client, metrics | semconv | The negotiated protocol version. |
+| `mcp.session.id` | server, client | semconv | The streamable HTTP session id. |
+| `gen_ai.operation.name` | `tools/call` | semconv | Constant `execute_tool`. |
+| `gen_ai.tool.name` | `tools/call`, metrics (guarded) | semconv | The tool. |
+| `gen_ai.tool.call.arguments` | `tools/call` | semconv | The arguments as JSON, intent removed, redacted and cut. |
+| `gen_ai.tool.call.result` | `tools/call` | semconv | The result as JSON, redacted and cut. |
+| `gen_ai.tool.call.intent` | `tools/call`, `execute_tool` | **proposed** | The intent argument. |
+| `gen_ai.prompt.name`, `gen_ai.prompt.variables` | `prompts/get` | semconv | The prompt and its arguments. |
+| `mcp.resource.uri` | resource methods | semconv | `params.uri` |
+| `mcp.resource.contents` | `resources/read` | **proposed** | The contents as JSON, `blob` fields replaced by their size. |
+| `rpc.status_code` | error replies | semconv | The JSON-RPC error code, as a string. |
+| `error.type` | failures | semconv | The error code, the exception class name, or `tool_error` for `isError: true`. |
+| `network.transport`, `network.protocol.name`, `network.protocol.version` | server, client | semconv | `pipe` for stdio; `tcp` and `http` for streamable HTTP. |
+| `client.address`, `user_agent.original` | server, HTTP | semconv | The caller: the first hop of `X-Forwarded-For`, then `Forwarded`, then the peer. |
+| `server.address`, `server.port` | client, HTTP | semconv | The server URL. |
+| `mcp.client.name`, `mcp.client.version` | server | semconv | From `initialize` or `_meta`, then the first `User-Agent` product. |
+| `gen_ai.feedback.id`, `.type`, `.category`, `.severity`, `.summary`, `.tool.name`, `.tool.call.arguments`, `.actual`, `.expected`, `.proposal`, `.workaround`, `.model` | feedback spans | **proposed** | One report; `type` is `bug` or `feature_request`. |
+| `gen_ai.feedback` | span event | **proposed** | One event per report, with the attributes above. |
+| `gen_ai.feedback.reports` | counter | **proposed** | By `type`, `category`, `severity` and the guarded `tool.name`. |
 
 ## Content capture is on by default
 
 By default the SDK records tool arguments, tool results, prompt arguments and
-resource contents on spans, cut to a limit and with credential-like keys
-redacted. Set `capture_content=False` in code, or
+resource contents on spans, cut to 4000 code points and with credential-like
+keys and `Bearer`/`Basic` values redacted. Redaction by key name cannot find
+every secret: when the spans leave your own systems, review what your tools
+carry, or turn capture off with `capture_content=False` in code,
 `OODLE_MCP_CAPTURE_CONTENT=false`, or
-`OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT=false`, to turn it off.
-See [`spec/mcp/attributes.md`](spec/mcp/attributes.md) for the limits and the
-redaction rules.
+`OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT=false`. See
+[`spec/mcp/attributes.md`](spec/mcp/attributes.md), section 6, for the
+limits and the redaction rules.
+
+## Where the data goes
+
+The SDK writes through the OpenTelemetry API, so the OpenTelemetry SDK of
+your language and its OTLP exporter decide where the data goes: an
+OpenTelemetry Collector, [Oodle](https://docs.oodle.ai), or any other OTLP
+backend. The usual environment variables apply (`OTEL_SERVICE_NAME`,
+`OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS`).
 
 ## Repository layout
 
