@@ -105,6 +105,10 @@ PROPOSED: Final = frozenset(
         MCP_RESOURCE_CONTENTS,
     }
 )
+# The proposed names that are signals, not span attributes.
+PROPOSED_SIGNALS: Final = frozenset(
+    {EVENT_GEN_AI_FEEDBACK, METRIC_GEN_AI_FEEDBACK_REPORTS}
+)
 
 # Every span attribute the SDK itself sets. A domain attribute with one of
 # these keys is ignored, because a host value there would break the
@@ -134,7 +138,7 @@ SDK_SPAN_ATTRIBUTES: Final = frozenset(
         MCP_CLIENT_NAME,
         MCP_CLIENT_VERSION,
     }
-    | (PROPOSED - {EVENT_GEN_AI_FEEDBACK, METRIC_GEN_AI_FEEDBACK_REPORTS})
+    | (PROPOSED - PROPOSED_SIGNALS)
 )
 
 # --- values ----------------------------------------------------------------
@@ -156,6 +160,7 @@ METHOD_TOOLS_CALL: Final = "tools/call"
 METHOD_PROMPTS_LIST: Final = "prompts/list"
 METHOD_PROMPTS_GET: Final = "prompts/get"
 METHOD_RESOURCES_READ: Final = "resources/read"
+METHOD_CANCELLED: Final = "notifications/cancelled"
 KNOWN_METHODS: Final = frozenset(
     {
         "completion/complete",
@@ -242,6 +247,7 @@ __all__ = [
     "MCP_SESSION_ID",
     "META_CLIENT_INFO",
     "META_PROTOCOL_VERSION",
+    "METHOD_CANCELLED",
     "METHOD_INITIALIZE",
     "METHOD_PROMPTS_GET",
     "METHOD_PROMPTS_LIST",
@@ -260,6 +266,7 @@ __all__ = [
     "OPERATION_EXECUTE_TOOL",
     "OTHER",
     "PROPOSED",
+    "PROPOSED_SIGNALS",
     "PROTOCOL_HTTP",
     "RESOURCE_URI_METHODS",
     "RPC_STATUS_CODE",

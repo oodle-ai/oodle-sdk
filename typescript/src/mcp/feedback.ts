@@ -32,6 +32,11 @@ export const BUG_CATEGORIES: readonly string[] = [
 // problem: a model that is made to call a tool files such a report, and a
 // dashboard or a triage query skips the category.
 export const CATEGORY_EMPTY = "empty";
+// The categories an agent may send. `empty` is the SDK's own verdict, so an
+// agent that sends it for a real problem gets the default.
+export const AGENT_BUG_CATEGORIES: readonly string[] = BUG_CATEGORIES.filter(
+  (c) => c !== CATEGORY_EMPTY,
+);
 const NONE_LIKE: ReadonlySet<string> = new Set([
   "",
   "none",
@@ -348,6 +353,16 @@ export class FeedbackReport {
 }
 
 /** The only refusal: required fields are missing. */
+/**
+ * The `tools/call` result of a feedback call: the report id and a message as
+ * one text item, or a refusal with `isError`. The shape is a `CallToolResult`
+ * of the MCP libraries, so a wrapper tool returns it as it is.
+ */
+export type FeedbackResult = {
+  content: { type: "text"; text: string }[];
+  isError?: boolean;
+};
+
 export class Refusal {
   constructor(readonly text: string) {}
 }
@@ -493,19 +508,28 @@ export class Feedback {
   build(
     tool: string,
     args: Readonly<JsonObject>,
-    options: { client: string | undefined; traceId: string; domain: Attributes },
+    options: {
+      client: string | undefined;
+      traceId: string;
+      domain: Attributes;
+      /** The names the server registered: a none-like tool name stays when it is one. */
+      knownTools?: ReadonlySet<string> | undefined;
+    },
   ): FeedbackReport | Refusal {
     const isBug = tool === this.reportBug;
     const schema = isBug ? REPORT_BUG_SCHEMA : REQUEST_FEATURE_SCHEMA;
     const required = schema.required as readonly string[];
+    // "none" is what the schema offers an agent that reports no tool; as a
+    // tool name it, or any other none-like text, would mislead a dashboard,
+    // unless the server did register a tool by that name.
+    const toolText = textOf(args.tool_name).trim();
+    const noTool = noneLike(toolText) && !(options.knownTools?.has(toolText) ?? false);
     // A bug report that says "no tool" and names no actual problem is the
     // shape a model that is made to call a tool files. It is kept as a report
     // with the category `empty`, not refused: an `actual` that is empty or
     // none-like is then not a missing field. A report without any `tool_name`
     // is still refused for that field.
-    const toolText = textOf(args.tool_name).trim();
-    const emptyReport =
-      isBug && toolText !== "" && noneLike(toolText) && noneLike(args.actual);
+    const emptyReport = isBug && toolText !== "" && noTool && noneLike(args.actual);
     const missing = required.filter(
       (key) => textOf(args[key]).trim() === "" && !(emptyReport && key === "actual"),
     );
@@ -519,7 +543,7 @@ export class Feedback {
       kind = semconv.FEEDBACK_TYPE_BUG;
       category = oneOf(
         "category" in args ? args.category : "error",
-        BUG_CATEGORIES,
+        AGENT_BUG_CATEGORIES,
         DEFAULT_CATEGORY,
       );
       if (emptyReport) {
@@ -539,9 +563,7 @@ export class Feedback {
     for (const key of fields) {
       values[key] = textOf(args[key]);
     }
-    // "none" is what the schema offers an agent that reports no tool; as a
-    // tool name it, or any other none-like text, would mislead a dashboard.
-    if (noneLike(values.tool_name)) {
+    if (noTool && values.tool_name !== undefined) {
       values.tool_name = "";
     }
     if (values.arguments) {
@@ -578,7 +600,7 @@ export class Feedback {
     return dumps(this.redactor.redact(parsed));
   }
 
-  reply(report: FeedbackReport): JsonObject {
+  reply(report: FeedbackReport): FeedbackResult {
     const body = {
       report_id: report.id,
       message: fill(REPLY_MESSAGE, "team", this.config.team),

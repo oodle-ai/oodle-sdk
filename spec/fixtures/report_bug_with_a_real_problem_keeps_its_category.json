@@ -1,0 +1,115 @@
+{
+  "$schema": "./fixture.schema.json",
+  "name": "report_bug_with_a_real_problem_keeps_its_category",
+  "description": "An agent that sends category 'empty' for a report with a tool and an actual problem gets 'other': the category is the SDK's verdict, not the agent's claim, so a triage query that skips it never loses a real report.",
+  "side": "server",
+  "transport": {
+    "kind": "streamable_http",
+    "http": {
+      "headers": {
+        "mcp-protocol-version": "2025-11-25"
+      },
+      "http_version": "1.1"
+    }
+  },
+  "server": {
+    "tools": [
+      {
+        "name": "search",
+        "inputSchema": {
+          "type": "object",
+          "properties": {}
+        }
+      }
+    ]
+  },
+  "exchange": [
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 41,
+        "method": "tools/call",
+        "params": {
+          "name": "report_bug",
+          "arguments": {
+            "tool_name": "search",
+            "summary": "search fails",
+            "goal": "find the host of a pod",
+            "actual": "HTTP 500",
+            "category": "empty"
+          }
+        }
+      },
+      "reply": null
+    }
+  ],
+  "expect": {
+    "handler_requests": [
+      null
+    ],
+    "spans": [
+      {
+        "name": "tools/call report_bug",
+        "kind": "SERVER",
+        "status": {
+          "code": "UNSET"
+        },
+        "parent": "none",
+        "attributes": {}
+      },
+      {
+        "name": "execute_tool report_bug",
+        "kind": "INTERNAL",
+        "status": {
+          "code": "UNSET"
+        },
+        "parent": {
+          "span": "tools/call report_bug"
+        },
+        "attributes": {
+          "gen_ai.feedback.type": "bug",
+          "gen_ai.feedback.summary": "search fails",
+          "gen_ai.feedback.category": "other",
+          "gen_ai.feedback.actual": "HTTP 500",
+          "gen_ai.tool.call.result": {
+            "$contains": "report_id"
+          },
+          "gen_ai.feedback.tool.name": "search"
+        }
+      }
+    ],
+    "metrics": [
+      {
+        "name": "mcp.server.operation.duration",
+        "attributes": {
+          "mcp.method.name": "tools/call",
+          "mcp.protocol.version": "2025-11-25",
+          "network.transport": "tcp",
+          "network.protocol.name": "http",
+          "network.protocol.version": "1.1",
+          "gen_ai.operation.name": "execute_tool",
+          "gen_ai.tool.name": "report_bug"
+        },
+        "count": 1
+      },
+      {
+        "name": "gen_ai.feedback.reports",
+        "attributes": {
+          "gen_ai.feedback.type": "bug",
+          "gen_ai.feedback.category": "other",
+          "gen_ai.feedback.severity": "workaround",
+          "gen_ai.feedback.tool.name": "search"
+        },
+        "value": 1
+      }
+    ],
+    "feedback_hook": [
+      {
+        "type": "bug",
+        "summary": "search fails",
+        "tool_name": "search",
+        "category": "other"
+      }
+    ]
+  }
+}

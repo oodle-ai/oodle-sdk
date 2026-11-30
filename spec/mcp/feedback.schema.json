@@ -13,7 +13,7 @@
     "BugCategory": {
       "type": "string",
       "enum": ["error", "wrong_result", "confusing_output", "bad_description", "slow", "other", "empty"],
-      "description": "Default when unknown: other. The SDK sets empty, whatever the agent sent, when the report names no tool and no actual problem: tool_name and actual are both empty, missing or none-like after trim and lowercase (none, n/a, na, null, nil, -). A model that is made to call a tool files such a report; a dashboard or a triage query skips the category. Such a report is accepted, not refused, when tool_name is given as a none-like word: actual is then not a missing field (summary and goal stay required; a report without any tool_name is still refused for that field). The tool schema does not offer empty to the agent."
+      "description": "Default when unknown: other. The SDK sets empty, whatever the agent sent, when the report names no tool and no actual problem: tool_name and actual are both empty, missing or none-like after trim and lowercase (none, n/a, na, null, nil, -). A model that is made to call a tool files such a report; a dashboard or a triage query skips the category. Such a report is accepted, not refused, when tool_name is given as a none-like word: actual is then not a missing field (summary and goal stay required; a report without any tool_name is still refused for that field). The tool schema does not offer empty to the agent, and an agent that sends it anyway gets other: the category is the SDK's verdict, not the agent's claim. A none-like tool_name is recorded as no tool, unless the server registered a tool by that name."
     },
     "FeatureKind": {
       "type": "string",

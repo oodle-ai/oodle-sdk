@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 import logging
 import uuid
-from collections.abc import Mapping
+from collections.abc import Container, Mapping
 from dataclasses import dataclass, field
 from typing import Any, Final
 
@@ -38,6 +38,9 @@ BUG_CATEGORIES: Final = (
 # dashboard or a triage query skips the category.
 CATEGORY_EMPTY: Final = "empty"
 _NONE_LIKE: Final = frozenset({"", "none", "n/a", "na", "null", "nil", "-"})
+# The categories an agent may send. ``empty`` is the SDK's own verdict, so an
+# agent that sends it for a real problem gets the default.
+AGENT_BUG_CATEGORIES: Final = tuple(c for c in BUG_CATEGORIES if c != CATEGORY_EMPTY)
 FEATURE_KINDS: Final = (
     "new_tool",
     "tool_change",
@@ -407,20 +410,31 @@ class Feedback:
         client: str | None,
         trace_id: str,
         domain: Mapping[str, Any],
+        known_tools: Container[str] | None = None,
     ) -> FeedbackReport | Refusal:
-        """Turn the arguments of a feedback call into a report, or refuse it."""
+        """Turn the arguments of a feedback call into a report, or refuse it.
+
+        ``known_tools`` are the names the server registered: a none-like
+        tool name stays a tool name when it is one of them.
+        """
         is_bug = tool == self.report_bug
         schema = REPORT_BUG_SCHEMA if is_bug else REQUEST_FEATURE_SCHEMA
+        # "none" is what the schema offers an agent that reports no tool; as a
+        # tool name it, or any other none-like text, would mislead a dashboard,
+        # unless the server did register a tool by that name.
+        tool_text = _text(arguments.get("tool_name")).strip()
+        no_tool = _none_like(tool_text) and not (
+            known_tools is not None and tool_text in known_tools
+        )
         # A bug report that says "no tool" and names no actual problem is the
         # shape a model that is made to call a tool files. It is kept as a
         # report with the category ``empty``, not refused: an ``actual`` that
         # is empty or none-like is then not a missing field. A report without
         # any ``tool_name`` is still refused for that field.
-        tool_text = _text(arguments.get("tool_name")).strip()
         empty_report = (
             is_bug
             and tool_text != ""
-            and _none_like(tool_text)
+            and no_tool
             and _none_like(arguments.get("actual"))
         )
         missing = [
@@ -434,7 +448,9 @@ class Feedback:
         if is_bug:
             kind = semconv.FEEDBACK_TYPE_BUG
             category = _one_of(
-                arguments.get("category", "error"), BUG_CATEGORIES, DEFAULT_CATEGORY
+                arguments.get("category", "error"),
+                AGENT_BUG_CATEGORIES,
+                DEFAULT_CATEGORY,
             )
             if empty_report:
                 category = CATEGORY_EMPTY
@@ -446,9 +462,7 @@ class Feedback:
             )
             fields = _FEATURE_FIELDS
         values = {key: _text(arguments.get(key)) for key in fields}
-        # "none" is what the schema offers an agent that reports no tool; as a
-        # tool name it, or any other none-like text, would mislead a dashboard.
-        if _none_like(values.get("tool_name")):
+        if no_tool and "tool_name" in values:
             values["tool_name"] = ""
         if values.get("arguments"):
             values["arguments"] = self._redact_arguments(values["arguments"])

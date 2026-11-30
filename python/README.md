@@ -148,19 +148,29 @@ A host whose agent reaches the real tools through one wrapper tool (a
 wrapper. The core the `instrument` call returns gives it the rest:
 
 ```python
+from typing import Any
+
+from mcp.server.mcpserver.exceptions import ToolError  # mcp 1.x: mcp.server.fastmcp.exceptions
+from mcp.types import TextContent
+
 core = instrument(mcp, feedback=FeedbackConfig(team="the weather team"))
 
 
 @mcp.tool()
-def call_tool(tool: str, args: dict) -> dict:
+def call_tool(tool: str, args: dict) -> Any:
     # An intent the agent put inside the nested arguments.
     intent = core.intent.take(tool, args)
     if intent:
         core.set_intent(intent)
     # A feedback tool reached through the wrapper: the same span, counter,
-    # log line and hook as a direct call, and the same reply.
+    # log line and hook as a direct call. The wrapper maps the SDK's reply to
+    # its own return type: the content items pass through, and a refusal
+    # becomes the library's tool error, so the agent sees isError either way.
     if tool in core.feedback.tool_names():
-        return core.record_feedback(tool, args)
+        result = core.record_feedback(tool, args)
+        if result.get("isError"):
+            raise ToolError(result["content"][0]["text"])
+        return [TextContent(**item) for item in result["content"]]
     with core.tool_span(tool, args) as run:  # one execute_tool span per real tool
         try:
             result = run_tool(tool, args)
@@ -191,8 +201,7 @@ The contract is
 [`spec/mcp/attributes.md`](https://github.com/oodle-ai/oodle-sdk/blob/main/spec/mcp/attributes.md).
 **Proposed** names have no convention yet
 ([draft proposal](https://github.com/oodle-ai/oodle-sdk/blob/main/spec/upstream/semconv-proposal.md));
-they all live in `oodle_sdk._core.semconv`, so an upstream rename is one
-change.
+they are all in `oodle_sdk.semconv`, so an upstream rename is one change.
 
 | Attribute | On | Source |
 | --- | --- | --- |

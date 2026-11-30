@@ -160,7 +160,7 @@ wrapper. The core that `instrumentMcpServer` returns gives it the rest:
 ```ts
 const core = instrumentMcpServer(server, { feedback: { team: "the weather team" } });
 
-server.registerTool("call_tool", { inputSchema: { tool: z.string(), args: z.record(z.unknown()) } },
+server.registerTool("call_tool", { inputSchema: { tool: z.string(), args: z.record(z.string(), z.unknown()) } },
   async ({ tool, args }) => {
     // An intent the agent put inside the nested arguments.
     const intent = core.intent.take(tool, args);
@@ -168,7 +168,8 @@ server.registerTool("call_tool", { inputSchema: { tool: z.string(), args: z.reco
       core.setIntent(intent);
     }
     // A feedback tool reached through the wrapper: the same span, counter,
-    // log line and hook as a direct call, and the same reply.
+    // log line and hook as a direct call. The `FeedbackResult` is a
+    // `CallToolResult`, so it goes back as it is.
     if (core.feedback.toolNames().has(tool)) {
       return core.recordFeedback(tool, args);
     }

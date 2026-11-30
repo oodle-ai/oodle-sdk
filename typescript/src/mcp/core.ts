@@ -52,7 +52,12 @@ import * as semconv from "../core/semconv.js";
 import { VERSION } from "../version.js";
 import { isSettings, type McpConfig, resolve, type Settings } from "./config.js";
 import { DomainAttributes } from "./domain.js";
-import { Feedback, type FeedbackReport, Refusal } from "./feedback.js";
+import {
+  Feedback,
+  type FeedbackReport,
+  type FeedbackResult,
+  Refusal,
+} from "./feedback.js";
 import { Intent } from "./intent.js";
 import {
   isNotification,
@@ -750,10 +755,12 @@ export class ServerCore extends CoreBase {
    * For a host that receives a feedback call through its own code: a
    * wrapper tool that dispatches to the real tools, a code runner, or an
    * agent path outside MCP. `toolName` is the configured name of the
-   * feedback tool (`report_bug` or `request_feature`). The report takes the
-   * client, the trace and the domain attributes of the current request when
-   * one is active; `options.client` names the client otherwise. The result
-   * is the reply the SDK gives to a direct call: the report id and a
+   * feedback tool (`report_bug` or `request_feature`). An explicit
+   * `options.client` wins; otherwise the report names the client of the
+   * current request. Inside a request the report joins its trace and takes
+   * its domain attributes; outside one the trace id is empty and the domain
+   * comes from the provider, the baggage and the static attributes. The
+   * result is the reply the SDK gives to a direct call: the report id and a
    * message, or a refusal with `isError` when a required argument is
    * missing.
    */
@@ -761,7 +768,7 @@ export class ServerCore extends CoreBase {
     toolName: string,
     args: Readonly<JsonObject>,
     options: { client?: string | undefined } = {},
-  ): JsonObject {
+  ): FeedbackResult {
     if (!this.feedback.isFeedbackTool(toolName)) {
       throw new Error(`${toolName} is not a feedback tool of this server`);
     }
@@ -791,7 +798,12 @@ export class ServerCore extends CoreBase {
         },
         context.active(),
       );
-    const report = this.feedback.build(toolName, args, { client, traceId, domain });
+    const report = this.feedback.build(toolName, args, {
+      client,
+      traceId,
+      domain,
+      knownTools: this.registry.knownTools(),
+    });
     if (report instanceof Refusal) {
       return { content: [{ type: "text", text: report.text }], isError: true };
     }
@@ -822,7 +834,7 @@ export class ServerCore extends CoreBase {
     toolName: string,
     args: Readonly<JsonObject>,
     report: FeedbackReport,
-  ): JsonObject {
+  ): FeedbackResult {
     const attrs = report.spanAttributes();
     const result = this.feedback.reply(report);
     this.toolSpan(toolName, args, (run) => {

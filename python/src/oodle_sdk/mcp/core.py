@@ -771,12 +771,14 @@ class ServerCore(_CoreBase):
         For a host that receives a feedback call through its own code: a
         wrapper tool that dispatches to the real tools, a code runner, or an
         agent path outside MCP. ``tool_name`` is the configured name of the
-        feedback tool (``report_bug`` or ``request_feature``). The report
-        takes the client, the trace and the domain attributes of the current
-        request when one is current; ``client`` names the client otherwise.
-        The result is the reply the SDK gives to a direct call: the report id
-        and a message, or a refusal with ``isError`` when a required argument
-        is missing.
+        feedback tool (``report_bug`` or ``request_feature``). An explicit
+        ``client`` wins; otherwise the report names the client of the current
+        request. Inside a request the report joins its trace and takes its
+        domain attributes; outside one the trace id is empty and the domain
+        comes from the provider, the baggage and the static attributes. The
+        result is the reply the SDK gives to a direct call: the report id and
+        a message, or a refusal with ``isError`` when a required argument is
+        missing.
         """
         if not self.feedback.is_feedback_tool(tool_name):
             raise ValueError(f"{tool_name!r} is not a feedback tool of this server")
@@ -806,7 +808,12 @@ class ServerCore(_CoreBase):
                 )
             domain = self.domain.for_message(request, otel_context.get_current())
         report = self.feedback.build(
-            tool_name, arguments, client=client, trace_id=trace_id, domain=domain
+            tool_name,
+            arguments,
+            client=client,
+            trace_id=trace_id,
+            domain=domain,
+            known_tools=self.registry.known_tools(),
         )
         if isinstance(report, Refusal):
             return {
