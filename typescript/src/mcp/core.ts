@@ -326,6 +326,11 @@ export class InboundMessage extends Operation {
     }
   }
 
+  /** The message whose handler runs in the active context, if any. */
+  static current(): InboundMessage | undefined {
+    return context.active().getValue(INBOUND_KEY) as InboundMessage | undefined;
+  }
+
   /** Record the reply and give the reply the client must see. */
   complete(reply?: Readonly<JsonObject> | null): JsonObject | undefined {
     const given = reply ?? undefined;
@@ -394,6 +399,17 @@ export class ToolRun {
     if (this.core.settings.captureContent) {
       this.span.setAttribute(semconv.GEN_AI_TOOL_CALL_RESULT, this.core.content(value));
     }
+  }
+
+  /**
+   * Mark the run as failed without an exception.
+   *
+   * For a wrapper that catches the tool's exception and returns an error
+   * payload: the span still needs `error.type` and the error status.
+   */
+  setError(errorType: string, description = ""): void {
+    this.span.setAttribute(semconv.ERROR_TYPE, errorType);
+    this.span.setStatus({ code: SpanStatusCode.ERROR, message: description });
   }
 }
 
@@ -716,25 +732,11 @@ export class ServerCore extends CoreBase {
     params: Readonly<JsonObject>,
   ): JsonObject {
     const args = asObject(params.arguments) ?? {};
-    const spanContext = inbound.span.spanContext();
-    const traceId =
-      isSpanContextValid(spanContext) && (spanContext.traceFlags & 1) === 1
-        ? spanContext.traceId
-        : "";
-    const report = this.feedback.build(toolName, args, {
-      client: inbound.facts.clientName,
-      traceId,
-      domain: inbound.facts.domain,
-    });
-    let result: JsonObject;
-    if (report instanceof Refusal) {
-      result = { content: [{ type: "text", text: report.text }], isError: true };
-    } else {
-      // The helper span reads the request from the context the handler
-      // would have run in.
-      context.with(inbound.context, () => this.recordFeedback(toolName, args, report));
-      result = this.feedback.reply(report);
-    }
+    // The report reads the request from the context the handler would
+    // have run in.
+    const result = context.with(inbound.context, () =>
+      this.recordFeedback(toolName, args),
+    );
     const reply: JsonObject = { jsonrpc: "2.0", result };
     if ("id" in message) {
       reply.id = message.id;
@@ -742,15 +744,91 @@ export class ServerCore extends CoreBase {
     return reply;
   }
 
-  private recordFeedback(
+  /**
+   * Record a feedback report and give the `tools/call` result for it.
+   *
+   * For a host that receives a feedback call through its own code: a
+   * wrapper tool that dispatches to the real tools, a code runner, or an
+   * agent path outside MCP. `toolName` is the configured name of the
+   * feedback tool (`report_bug` or `request_feature`). The report takes the
+   * client, the trace and the domain attributes of the current request when
+   * one is active; `options.client` names the client otherwise. The result
+   * is the reply the SDK gives to a direct call: the report id and a
+   * message, or a refusal with `isError` when a required argument is
+   * missing.
+   */
+  recordFeedback(
     toolName: string,
-    args: JsonObject,
+    args: Readonly<JsonObject>,
+    options: { client?: string | undefined } = {},
+  ): JsonObject {
+    if (!this.feedback.isFeedbackTool(toolName)) {
+      throw new Error(`${toolName} is not a feedback tool of this server`);
+    }
+    const inbound = InboundMessage.current();
+    const span = inbound?.span ?? trace.getSpan(context.active());
+    const spanContext = span?.spanContext();
+    const traceId =
+      spanContext !== undefined &&
+      isSpanContextValid(spanContext) &&
+      (spanContext.traceFlags & 1) === 1
+        ? spanContext.traceId
+        : "";
+    const client = options.client ?? inbound?.facts.clientName;
+    const domain =
+      inbound?.facts.domain ??
+      this.domain.forMessage(
+        {
+          method: semconv.METHOD_TOOLS_CALL,
+          params: args,
+          meta: {},
+          toolName,
+          promptName: undefined,
+          clientName: client,
+          clientVersion: undefined,
+          sessionId: undefined,
+          headers: {},
+        },
+        context.active(),
+      );
+    const report = this.feedback.build(toolName, args, { client, traceId, domain });
+    if (report instanceof Refusal) {
+      return { content: [{ type: "text", text: report.text }], isError: true };
+    }
+    return this.publishFeedback(toolName, args, report);
+  }
+
+  /**
+   * Record the intent of the current request after the fact.
+   *
+   * A wrapper tool that finds the intent inside its nested arguments
+   * (through `core.intent.take`) calls this, so the request span and every
+   * `execute_tool` span opened after it carry the value. False when no
+   * request is active.
+   */
+  setIntent(intent: string): boolean {
+    const inbound = InboundMessage.current();
+    if (inbound === undefined) {
+      return false;
+    }
+    const value = Array.from(intent).slice(0, this.settings.maxContentChars).join("");
+    inbound.facts.intent = value;
+    inbound.facts.attributes[semconv.GEN_AI_TOOL_CALL_INTENT] = value;
+    inbound.span.setAttribute(semconv.GEN_AI_TOOL_CALL_INTENT, value);
+    return true;
+  }
+
+  private publishFeedback(
+    toolName: string,
+    args: Readonly<JsonObject>,
     report: FeedbackReport,
-  ): void {
+  ): JsonObject {
     const attrs = report.spanAttributes();
+    const result = this.feedback.reply(report);
     this.toolSpan(toolName, args, (run) => {
       run.span.setAttributes(attrs);
       run.span.addEvent(semconv.EVENT_GEN_AI_FEEDBACK, attrs);
+      run.setResult(result);
     });
     const counterAttrs: Attributes = {
       [semconv.GEN_AI_FEEDBACK_TYPE]: report.type,
@@ -764,6 +842,7 @@ export class ServerCore extends CoreBase {
     Object.assign(counterAttrs, this.domain.forMetrics(report.attributes));
     this.instruments.feedbackReports.add(1, counterAttrs);
     this.feedback.publish(report);
+    return result;
   }
 
   // -- replies -------------------------------------------------------------------

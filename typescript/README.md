@@ -151,6 +151,56 @@ A domain key never replaces an attribute the SDK set. Domain attributes go
 on the server and client spans, the `execute_tool` helper span, the feedback
 span and event, and reach `onFeedback(report)` as `report.attributes`.
 
+## Hosts that run tools behind a wrapper
+
+A host whose agent reaches the real tools through one wrapper tool (a
+`call_tool` dispatcher, a code runner) gets one request span named after the
+wrapper. The core that `instrumentMcpServer` returns gives it the rest:
+
+```ts
+const core = instrumentMcpServer(server, { feedback: { team: "the weather team" } });
+
+server.registerTool("call_tool", { inputSchema: { tool: z.string(), args: z.record(z.unknown()) } },
+  async ({ tool, args }) => {
+    // An intent the agent put inside the nested arguments.
+    const intent = core.intent.take(tool, args);
+    if (intent !== undefined) {
+      core.setIntent(intent);
+    }
+    // A feedback tool reached through the wrapper: the same span, counter,
+    // log line and hook as a direct call, and the same reply.
+    if (core.feedback.toolNames().has(tool)) {
+      return core.recordFeedback(tool, args);
+    }
+    return core.toolSpan(tool, args, async (run) => {  // one execute_tool span per real tool
+      try {
+        const result = await runTool(tool, args);
+        run.setResult(result);
+        return result;
+      } catch (error) {
+        run.setError(error instanceof Error ? error.name : "Error", String(error));
+        return { content: [{ type: "text", text: String(error) }], isError: true };
+      }
+    });
+  },
+);
+```
+
+The `semconv` export of `@oodle-ai/sdk` (and of `@oodle-ai/sdk/mcp`) names
+every attribute, event and metric the SDK records
+(`GEN_AI_TOOL_CALL_INTENT`, `ERROR_TYPE`, `TOOL_ERROR`,
+`EVENT_GEN_AI_FEEDBACK`, ...), so a host that reads or writes them imports
+them from one place.
+
+A host with several servers in one process instruments each one. A server
+whose listing must stay exactly as it is (a code runner whose scripts reach
+the feedback tools through another server) gets `feedback: false`; a server
+whose own instructions already ask for an intent and for reports gets
+`augmentInstructions: false`. With intent on, every listed tool without the
+property gains it, about 60 characters per tool; a host with a token budget
+names the tools that keep their schema in
+`intent: { excludeTools: ["ping", "health"] }`.
+
 ## Attributes
 
 The contract is

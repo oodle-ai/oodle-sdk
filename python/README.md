@@ -141,6 +141,50 @@ A domain key never replaces an attribute the SDK set. Domain attributes go
 on the server and client spans, the `execute_tool` helper span, the feedback
 span and event, and reach `on_feedback(report)` as `report.attributes`.
 
+## Hosts that run tools behind a wrapper
+
+A host whose agent reaches the real tools through one wrapper tool (a
+`call_tool` dispatcher, a code runner) gets one request span named after the
+wrapper. The core the `instrument` call returns gives it the rest:
+
+```python
+core = instrument(mcp, feedback=FeedbackConfig(team="the weather team"))
+
+
+@mcp.tool()
+def call_tool(tool: str, args: dict) -> dict:
+    # An intent the agent put inside the nested arguments.
+    intent = core.intent.take(tool, args)
+    if intent:
+        core.set_intent(intent)
+    # A feedback tool reached through the wrapper: the same span, counter,
+    # log line and hook as a direct call, and the same reply.
+    if tool in core.feedback.tool_names():
+        return core.record_feedback(tool, args)
+    with core.tool_span(tool, args) as run:  # one execute_tool span per real tool
+        try:
+            result = run_tool(tool, args)
+        except ToolFailed as exc:
+            run.set_error(type(exc).__name__, str(exc))
+            return {"error": str(exc)}
+        run.set_result(result)
+        return result
+```
+
+`oodle_sdk.semconv` names every attribute, event and metric the SDK records
+(`GEN_AI_TOOL_CALL_INTENT`, `ERROR_TYPE`, `TOOL_ERROR`,
+`EVENT_GEN_AI_FEEDBACK`, ...), so a host that reads or writes them imports
+them from one place.
+
+A host with several servers in one process instruments each one. A server
+whose listing must stay exactly as it is (a code runner whose scripts reach
+the feedback tools through another server) gets `feedback=False`; a server
+whose own instructions already ask for an intent and for reports gets
+`augment_instructions=False`. With intent on, every listed tool without the
+property gains it, about 60 characters per tool; a host with a token budget
+names the tools that keep their schema in
+`IntentConfig(exclude_tools={"ping", "health"})`.
+
 ## Attributes
 
 The contract is

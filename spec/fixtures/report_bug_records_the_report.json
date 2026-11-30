@@ -136,7 +136,10 @@
           "gen_ai.tool.call.intent": "Find the CPU use of the api pods",
           "gen_ai.feedback.tool.call.arguments": "{\"query\":\"up\"}",
           "gen_ai.feedback.expected": "A series",
-          "gen_ai.feedback.actual": "internal error: bad chunk"
+          "gen_ai.feedback.actual": "internal error: bad chunk",
+          "gen_ai.tool.call.result": {
+            "$contains": "report_id"
+          }
         },
         "absent_attributes": [
           "gen_ai.feedback.proposal",

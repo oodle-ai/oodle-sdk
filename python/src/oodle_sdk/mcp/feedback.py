@@ -31,7 +31,13 @@ BUG_CATEGORIES: Final = (
     "bad_description",
     "slow",
     "other",
+    "empty",
 )
+# The category the SDK sets when a bug report names no tool and no actual
+# problem: a model that is made to call a tool files such a report, and a
+# dashboard or a triage query skips the category.
+CATEGORY_EMPTY: Final = "empty"
+_NONE_LIKE: Final = frozenset({"", "none", "n/a", "na", "null", "nil", "-"})
 FEATURE_KINDS: Final = (
     "new_tool",
     "tool_change",
@@ -422,6 +428,12 @@ class Feedback:
         # tool name it would mislead a dashboard.
         if values.get("tool_name", "").strip().lower() in ("", "none"):
             values["tool_name"] = ""
+        if (
+            is_bug
+            and not values["tool_name"]
+            and values.get("actual", "").strip().lower() in _NONE_LIKE
+        ):
+            category = CATEGORY_EMPTY
         if values.get("arguments"):
             values["arguments"] = self._redact_arguments(values["arguments"])
         return FeedbackReport(

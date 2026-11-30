@@ -26,7 +26,21 @@ export const BUG_CATEGORIES: readonly string[] = [
   "bad_description",
   "slow",
   "other",
+  "empty",
 ];
+// The category the SDK sets when a bug report names no tool and no actual
+// problem: a model that is made to call a tool files such a report, and a
+// dashboard or a triage query skips the category.
+export const CATEGORY_EMPTY = "empty";
+const NONE_LIKE: ReadonlySet<string> = new Set([
+  "",
+  "none",
+  "n/a",
+  "na",
+  "null",
+  "nil",
+  "-",
+]);
 export const FEATURE_KINDS: readonly string[] = [
   "new_tool",
   "tool_change",
@@ -512,6 +526,13 @@ export class Feedback {
     const toolName = (values.tool_name ?? "").trim().toLowerCase();
     if (toolName === "" || toolName === "none") {
       values.tool_name = "";
+    }
+    if (
+      isBug &&
+      values.tool_name === "" &&
+      NONE_LIKE.has((values.actual ?? "").trim().toLowerCase())
+    ) {
+      category = CATEGORY_EMPTY;
     }
     if (values.arguments) {
       values.arguments = this.redactArguments(values.arguments);

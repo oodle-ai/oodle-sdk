@@ -192,6 +192,14 @@ below; TypeScript uses the same names in `camelCase` (`captureContent`,
 | `baggage_attributes` | `()` | | Baggage keys copied from the incoming context onto the span: a client or a gateway sends `tenant=...` once, and every server span in the trace gets it. |
 | `metric_attributes` | `()` | | The domain keys that also go on the duration and feedback metrics. Empty by default: each value is a new series, so list keys with few values (a tenant id, never a user email). |
 
+A host whose agent reaches the real tools through one wrapper tool uses the
+core that `instrument` returns: `core.tool_span(name, args)` opens one
+`execute_tool` span per real tool (`run.set_result`, `run.set_error`),
+`core.set_intent(value)` records an intent found inside nested arguments,
+and `core.record_feedback(tool, args)` records a feedback call the wrapper
+received. The attribute names are public as `oodle_sdk.semconv` and the
+`semconv` export of `@oodle-ai/sdk`. The package READMEs show the pattern.
+
 Precedence among the domain sources: `attributes_provider` over
 `baggage_attributes` over `attributes`. A domain key never replaces an
 attribute the SDK set. Domain attributes go on the server and client spans,

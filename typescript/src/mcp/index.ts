@@ -8,6 +8,7 @@
  * hooks feed.
  */
 
+export * as semconv from "../core/semconv.js";
 export {
   type AttributesProvider,
   type FeedbackConfig,
