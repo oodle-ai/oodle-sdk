@@ -48,6 +48,63 @@ own version; a line names the package it affects.
   all four pairings run in CI on both transports.
 - python, typescript: an overhead benchmark per package
   (`python/benchmarks/overhead.py`, `typescript/bench/overhead.mjs`).
+- typescript: the pure core of `@oodle-ai/sdk/mcp` (`ServerCore`, `ClientCore`,
+  the `toolSpan` helper), the constants module with the proposed names,
+  configuration, content redaction and limits, domain attributes, intent,
+  feedback and metrics, and the golden-fixture harness that runs every
+  fixture in `spec/fixtures`. The package needs Node 22.15 or later.
+- typescript: the library hooks: `instrumentMcpServer(server)`,
+  `instrumentMcpClient(client)` and `OodleMcpInstrumentation` (an
+  `InstrumentationBase`, also as `@oodle-ai/sdk/mcp/register` for `-r` and
+  `--import`, which installs the ESM loader hook itself) for
+  `@modelcontextprotocol/sdk` 1.13 and later and
+  `@modelcontextprotocol/server` and `client` 2.x, with one SERVER span per
+  request and one CLIENT span per call, the session duration metrics, and
+  live tests over the in-memory transport pair of each library.
+- typescript: a server behind a Node HTTP transport records `client.address`
+  from the socket's peer when no forwarding header names the client; the
+  library gives the handler the headers of a request, not its socket.
+
+## python 0.1.0 - 2026-12-05
+
+### Added
+
+- spec: the language-neutral MCP contract: `spec/mcp/attributes.md` (every
+  attribute with its source, `semconv` or `proposed`, and the domain
+  attribute options), `spec/mcp/intent.md`, `spec/mcp/feedback.schema.json`,
+  `spec/mcp/propagation.md`, the fixture format and the golden fixtures in
+  `spec/fixtures/`.
+- spec: `absent_metrics` in the fixture format names instruments that must
+  record no point after an exchange; `notification_opens_no_span` uses it.
+- spec: a bug report that names no tool and no actual problem gets the
+  category `empty` (a model made to call a tool files such a report) and is
+  accepted with an empty `actual` instead of refused; the
+  feedback span carries the reply as `gen_ai.tool.call.result`; an
+  `attributes_provider` on a stateless server may read context variables.
+- python, typescript: the surface for a host that runs tools behind a
+  wrapper of its own: `record_feedback(tool_name, arguments)` records a
+  report the host's code received and gives the `tools/call` result,
+  `set_intent(value)` records an intent found inside nested arguments,
+  `ToolRun.set_error(type, description)` marks a helper span failed, and
+  the attribute names are public as `oodle_sdk.semconv` and the `semconv`
+  export of `@oodle-ai/sdk`.
+- spec: the draft upstream proposal `spec/upstream/semconv-proposal.md` for
+  `gen_ai.tool.call.intent` and the `gen_ai.feedback.*` group.
+- docs: the design record `docs/design/mcp.md`.
+- docs: the READMEs carry copy-paste quickstarts for both languages, the
+  zero-code setup, the configuration table with the domain attributes, the
+  attribute table with the proposed names marked, and the content-capture
+  note.
+- ci: the release workflows (`release-python.yml`, `release-typescript.yml`)
+  on tag push, with PyPI and npm trusted publishing behind an environment
+  approval, every action pinned to a commit and moved by Dependabot, and
+  `docs/releasing.md`.
+- e2e: the cross-language end-to-end test (`e2e/cross-language`): a client
+  in one language with a server in the other, over stdio and over streamable
+  HTTP, both instrumented, give one trace with the client span as the parent;
+  all four pairings run in CI on both transports.
+- python, typescript: an overhead benchmark per package
+  (`python/benchmarks/overhead.py`, `typescript/bench/overhead.mjs`).
 - python: the pure core of `oodle_sdk.mcp` (`ServerCore`, `ClientCore`, the
   `execute_tool` helper span), the constants module with the proposed names,
   configuration, content redaction and limits, domain attributes, intent,
@@ -89,20 +146,3 @@ own version; a line names the package it affects.
   when the host bound `streamablehttp_client` by name before it called
   `instrument_client`: the hint now also comes from the transport object the
   factory builds.
-
-- typescript: the pure core of `@oodle-ai/sdk/mcp` (`ServerCore`, `ClientCore`,
-  the `toolSpan` helper), the constants module with the proposed names,
-  configuration, content redaction and limits, domain attributes, intent,
-  feedback and metrics, and the golden-fixture harness that runs every
-  fixture in `spec/fixtures`. The package needs Node 22.15 or later.
-- typescript: the library hooks: `instrumentMcpServer(server)`,
-  `instrumentMcpClient(client)` and `OodleMcpInstrumentation` (an
-  `InstrumentationBase`, also as `@oodle-ai/sdk/mcp/register` for `-r` and
-  `--import`, which installs the ESM loader hook itself) for
-  `@modelcontextprotocol/sdk` 1.13 and later and
-  `@modelcontextprotocol/server` and `client` 2.x, with one SERVER span per
-  request and one CLIENT span per call, the session duration metrics, and
-  live tests over the in-memory transport pair of each library.
-- typescript: a server behind a Node HTTP transport records `client.address`
-  from the socket's peer when no forwarding header names the client; the
-  library gives the handler the headers of a request, not its socket.
