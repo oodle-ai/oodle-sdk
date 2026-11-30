@@ -150,7 +150,8 @@ wrapper. The core the `instrument` call returns gives it the rest:
 ```python
 from typing import Any
 
-from mcp.server.mcpserver.exceptions import ToolError  # mcp 1.x: mcp.server.fastmcp.exceptions
+# On mcp 1.x: from mcp.server.fastmcp.exceptions import ToolError
+from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import TextContent
 
 core = instrument(mcp, feedback=FeedbackConfig(team="the weather team"))
