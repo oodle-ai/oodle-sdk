@@ -25,7 +25,7 @@ pip install "oodle-sdk[mcp]" opentelemetry-sdk opentelemetry-exporter-otlp-proto
 ```
 
 ```python
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 from opentelemetry import metrics, trace
 from opentelemetry.exporter.otlp.proto.http.metric_exporter import OTLPMetricExporter
 from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
@@ -49,7 +49,7 @@ metrics.set_meter_provider(
     )
 )
 
-mcp = FastMCP("weather")
+mcp = MCPServer("weather")
 
 
 @mcp.tool()
@@ -69,6 +69,9 @@ export OTEL_EXPORTER_OTLP_HEADERS="<the headers your backend needs>"
 python server.py
 ```
 
+The snippet is for `mcp` 2.x, which a fresh install resolves. On `mcp` 1.x
+the server is `FastMCP` from `mcp.server.fastmcp`; the rest is the same.
+
 Without a code change, `opentelemetry-instrument` loads the SDK through its
 entry point `oodle_mcp` and traces every server and client in the process:
 
@@ -83,6 +86,7 @@ OTEL_SERVICE_NAME=weather-mcp OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf \
 ```bash
 npm install @oodle-ai/sdk @opentelemetry/api @opentelemetry/sdk-node \
   @opentelemetry/exporter-trace-otlp-http @opentelemetry/exporter-metrics-otlp-http
+# next to the MCP package and zod you have: npm install @modelcontextprotocol/sdk zod
 ```
 
 ```ts
@@ -113,6 +117,8 @@ server.registerTool(
 // One line: spans, metrics, the intent argument and the feedback tools.
 instrumentMcpServer(server, { feedback: { team: "the weather team" } });
 await server.connect(new StdioServerTransport());
+// A stdio server exits when the client closes the pipe: flush the spans first.
+process.once("beforeExit", () => void sdk.shutdown());
 ```
 
 Without a code change, the register entry patches the MCP libraries as they
@@ -164,24 +170,27 @@ proposed upstream and marked so.
 
 ## Configuration
 
-Code options win over environment variables, which win over defaults. The
-Python names are below; TypeScript uses the same names in `camelCase`
-(`captureContent`, `attributesProvider`).
+Code options win over environment variables, which win over defaults, with
+one exception: `OODLE_MCP_INTENT=false` and `OODLE_MCP_FEEDBACK=false` turn
+the feature off also when code turned it on, so an operator can quiet a
+deployment. No environment variable turns a feature on. The Python names are
+below; TypeScript uses the same names in `camelCase` (`captureContent`,
+`attributesProvider`).
 
 | Option | Default | Environment | Meaning |
 | --- | --- | --- | --- |
 | `capture_content` | `True` | `OODLE_MCP_CAPTURE_CONTENT`, `OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT` | Record tool arguments, tool results, prompt variables and resource contents on spans. The environment can only turn it off. |
 | `max_content_chars` | `4000` | `OODLE_MCP_MAX_CONTENT_CHARS` | Code points kept per content attribute; a longer value ends with `... [cut from N chars]`. |
-| `redact_keys` | `[]` | | Keys whose values become `[REDACTED]`, added to the built-in list (`password`, `secret`, `token`, `apikey`, `authorization`, `cookie`, ...). |
-| `keep_keys` | `[]` | | Keys the built-in list must leave as they are (`next_token`, `page_token`). |
+| `redact_keys` | `()` | | Keys whose values become `[REDACTED]`, added to the built-in list (`password`, `secret`, `token`, `apikey`, `authorization`, `cookie`, ...). |
+| `keep_keys` | `()` | | Keys the built-in list must leave as they are (`next_token`, `page_token`). |
 | `trace_notifications` | `False` | | Also open a span for each JSON-RPC notification. |
 | `augment_instructions` | `True` | | Add a short text to the server instructions that asks the agent to send an intent and to report problems. |
-| `intent` | `True` | `OODLE_MCP_INTENT` | The intent argument. `IntentConfig(property, description, exclude_tools, recover_from_json_args)` for the details. |
-| `feedback` | `True` | `OODLE_MCP_FEEDBACK` | The feedback tools. `FeedbackConfig(report_bug, request_feature, team, bug_hint, log_reports, on_feedback, should_hint, ...)` for the details; `report_bug=None` turns one tool off. |
+| `intent` | `True` | `OODLE_MCP_INTENT` | The intent argument. `IntentConfig(property, description, exclude_tools, recover_from_json_args)` for the details. The environment can only turn it off, also against code. |
+| `feedback` | `True` | `OODLE_MCP_FEEDBACK` | The feedback tools. `FeedbackConfig(report_bug, request_feature, team, bug_hint, log_reports, on_feedback, should_hint, ...)` for the details; `report_bug=None` turns one tool off. The environment can only turn it off, also against code. |
 | `attributes` | `{}` | | Domain attributes added to every span the SDK opens: values that do not change in a process (deployment, region). |
 | `attributes_provider` | none | | `provider(request) -> mapping`, called once per MCP message before the span starts, in that message's context. `request` gives the method, the tool or prompt name, the params, `_meta`, the client info, the session id and the HTTP headers. An exception or a bad value never fails the call. |
-| `baggage_attributes` | `[]` | | Baggage keys copied from the incoming context onto the span: a client or a gateway sends `tenant=...` once, and every server span in the trace gets it. |
-| `metric_attributes` | `[]` | | The domain keys that also go on the duration and feedback metrics. Empty by default: each value is a new series, so list keys with few values (a tenant id, never a user email). |
+| `baggage_attributes` | `()` | | Baggage keys copied from the incoming context onto the span: a client or a gateway sends `tenant=...` once, and every server span in the trace gets it. |
+| `metric_attributes` | `()` | | The domain keys that also go on the duration and feedback metrics. Empty by default: each value is a new series, so list keys with few values (a tenant id, never a user email). |
 
 Precedence among the domain sources: `attributes_provider` over
 `baggage_attributes` over `attributes`. A domain key never replaces an
@@ -243,7 +252,8 @@ carry, or turn capture off with `capture_content=False` in code,
 `OODLE_MCP_CAPTURE_CONTENT=false`, or
 `OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT=false`. See
 [`spec/mcp/attributes.md`](spec/mcp/attributes.md), section 6, for the
-limits and the redaction rules.
+limits and the redaction rules, and [`SECURITY.md`](SECURITY.md) for how to
+report a leak.
 
 ## Where the data goes
 

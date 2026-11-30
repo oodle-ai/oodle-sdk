@@ -20,7 +20,7 @@ servers and clients, with agent intent and agent feedback. Part of the
 ## Install
 
 ```bash
-npm install @oodle-ai/sdk @opentelemetry/api
+npm install @oodle-ai/sdk @opentelemetry/api   # next to the MCP package and zod you have
 npm install @opentelemetry/sdk-node @opentelemetry/exporter-trace-otlp-http @opentelemetry/exporter-metrics-otlp-http   # export
 ```
 
@@ -57,6 +57,8 @@ server.registerTool(
 // One line: spans, metrics, the intent argument and the feedback tools.
 instrumentMcpServer(server, { feedback: { team: "the weather team" } });
 await server.connect(new StdioServerTransport());
+// A stdio server exits when the client closes the pipe: flush the spans first.
+process.once("beforeExit", () => void sdk.shutdown());
 ```
 
 ```bash
@@ -64,6 +66,9 @@ export OTEL_EXPORTER_OTLP_ENDPOINT="https://<your OTLP endpoint>"
 export OTEL_EXPORTER_OTLP_HEADERS="<the headers your backend needs>"
 node server.mjs
 ```
+
+A hosted server calls `sdk.shutdown()` on `SIGTERM` the same way; the
+`BatchSpanProcessor` inside the `NodeSDK` exports nothing on exit by itself.
 
 `instrumentMcpServer(server, config?, { tracerProvider, meterProvider }?)`
 takes a `McpServer` or a low-level `Server` of `@modelcontextprotocol/sdk`
@@ -77,7 +82,11 @@ are its children.
 ## Zero-code: `--import` and the Node SDK
 
 `OodleMcpInstrumentation` is an `InstrumentationBase`, so it goes into
-`registerInstrumentations` or the `NodeSDK`:
+`registerInstrumentations` or the `NodeSDK`. It patches the MCP library as
+the library loads, so the library must load after `start()`: a CommonJS host
+that `require`s it after this code. In an ESM host the static `import`
+statements run first, whatever their order in the file; such a host uses the
+register entry below.
 
 ```ts
 import { OodleMcpInstrumentation } from "@oodle-ai/sdk/mcp";
@@ -107,7 +116,10 @@ by hand gets one set of spans, not two.
 
 ## Configuration
 
-Code options win over environment variables, which win over defaults.
+Code options win over environment variables, which win over defaults, with
+one exception: `OODLE_MCP_INTENT=false` and `OODLE_MCP_FEEDBACK=false` turn
+the feature off also when code turned it on, so an operator can quiet a
+deployment. No environment variable turns a feature on.
 
 | Option | Default | Environment | Meaning |
 | --- | --- | --- | --- |
@@ -117,8 +129,8 @@ Code options win over environment variables, which win over defaults.
 | `keepKeys` | `[]` | | Keys the built-in list must leave as they are (`next_token`, `page_token`). |
 | `traceNotifications` | `false` | | Also open a span for each JSON-RPC notification. |
 | `augmentInstructions` | `true` | | Add a short text to the server instructions that asks the agent to send an intent and to report problems. |
-| `intent` | `true` | `OODLE_MCP_INTENT` | The intent argument. `{ property: "intent", description, excludeTools, recoverFromJsonArgs }` for the details. |
-| `feedback` | `true` | `OODLE_MCP_FEEDBACK` | The feedback tools. `{ reportBug: "report_bug", requestFeature: "request_feature", team, bugHint: true, logReports: true, onFeedback, shouldHint }` for the details; `reportBug: null` turns one tool off. |
+| `intent` | `true` | `OODLE_MCP_INTENT` | The intent argument. `{ property: "intent", description, excludeTools, recoverFromJsonArgs }` for the details. The environment can only turn it off, also against code. |
+| `feedback` | `true` | `OODLE_MCP_FEEDBACK` | The feedback tools. `{ reportBug: "report_bug", requestFeature: "request_feature", team, reportBugDescription, requestFeatureDescription, bugHint: true, logReports: true, onFeedback, shouldHint }` for the details; `reportBug: null` turns one tool off, a `*Description` replaces the tool's description. The environment can only turn it off, also against code. |
 | `attributes` | `{}` | | Domain attributes added to every span the SDK opens: values that do not change in a process (deployment, region). |
 | `attributesProvider` | none | | `(request: ProviderRequest) => Record<string, unknown>`, synchronous, called once per MCP message before the span starts, in that message's context. `request` gives `method`, `toolName`, `promptName`, `params` (intent removed), `meta`, `clientName`, `clientVersion`, `sessionId` and `headers`. An exception or a bad value never fails the call. |
 | `baggageAttributes` | `[]` | | Baggage keys copied from the incoming context onto the span. |

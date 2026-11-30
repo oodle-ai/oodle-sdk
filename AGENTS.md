@@ -55,7 +55,7 @@ agent observability comes later as a sibling module in the same packages.
   Two SERVER spans per request double every count on a dashboard. A new
   library generation needs the same check before its adapter ships.
 - The live tests (`tests/live`) skip without an MCP library. Run them with
-  `uv run --with "mcp>=2" pytest tests/live` and with `mcp<2`,
+  `uv run --with "mcp>=2" python -m pytest tests/live` and with `mcp<2`,
   `fastmcp>=2,<3` and `fastmcp>=4`; CI runs that matrix. The lowest `mcp`
   1.x is the lowest release that imports on current pydantic, not the
   lowest with the hook points: older releases fail on an import pydantic

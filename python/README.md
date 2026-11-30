@@ -27,7 +27,7 @@ pip install opentelemetry-sdk opentelemetry-exporter-otlp-proto-http   # export
 ## Quickstart
 
 ```python
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 from opentelemetry import metrics, trace
 from opentelemetry.exporter.otlp.proto.http.metric_exporter import OTLPMetricExporter
 from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
@@ -51,7 +51,7 @@ metrics.set_meter_provider(
     )
 )
 
-mcp = FastMCP("weather")
+mcp = MCPServer("weather")
 
 
 @mcp.tool()
@@ -71,9 +71,12 @@ export OTEL_EXPORTER_OTLP_HEADERS="<the headers your backend needs>"
 python server.py
 ```
 
+The snippet is for `mcp` 2.x, which a fresh install resolves. On `mcp` 1.x
+the server is `FastMCP` from `mcp.server.fastmcp`; the rest is the same.
+
 `instrument(server, config=None, *, tracer_provider=None, meter_provider=None,
-**options)` takes an `mcp` low-level `Server`, a `FastMCP`, an `mcp` 2.x
-`MCPServer` or a standalone `fastmcp` server. The options are the fields of
+**options)` takes an `mcp` 2.x `MCPServer`, an `mcp` 1.x `FastMCP` or
+low-level `Server`, or a standalone `fastmcp` server. The options are the fields of
 `McpConfig`, as keyword arguments or as one `McpConfig`. Without providers
 it uses the global ones. It returns the core; `core.tool_span(name, args)`
 opens an `execute_tool {name}` span for a host that runs tools behind a
@@ -102,7 +105,10 @@ by hand gets one set of spans, not two.
 
 ## Configuration
 
-Code options win over environment variables, which win over defaults.
+Code options win over environment variables, which win over defaults, with
+one exception: `OODLE_MCP_INTENT=false` and `OODLE_MCP_FEEDBACK=false` turn
+the feature off also when code turned it on, so an operator can quiet a
+deployment. No environment variable turns a feature on.
 
 | Option | Default | Environment | Meaning |
 | --- | --- | --- | --- |
@@ -112,8 +118,8 @@ Code options win over environment variables, which win over defaults.
 | `keep_keys` | `()` | | Keys the built-in list must leave as they are (`next_token`, `page_token`). |
 | `trace_notifications` | `False` | | Also open a span for each JSON-RPC notification. |
 | `augment_instructions` | `True` | | Add a short text to the server instructions that asks the agent to send an intent and to report problems. |
-| `intent` | `True` | `OODLE_MCP_INTENT` | The intent argument. `IntentConfig(property="intent", description=..., exclude_tools=frozenset(), recover_from_json_args=())` for the details. |
-| `feedback` | `True` | `OODLE_MCP_FEEDBACK` | The feedback tools. `FeedbackConfig(report_bug="report_bug", request_feature="request_feature", team=..., bug_hint=True, log_reports=True, on_feedback=None, should_hint=None)` for the details; `report_bug=None` turns one tool off. |
+| `intent` | `True` | `OODLE_MCP_INTENT` | The intent argument. `IntentConfig(property="intent", description=..., exclude_tools=frozenset(), recover_from_json_args=())` for the details. The environment can only turn it off, also against code. |
+| `feedback` | `True` | `OODLE_MCP_FEEDBACK` | The feedback tools. `FeedbackConfig(report_bug="report_bug", request_feature="request_feature", team=..., report_bug_description=None, request_feature_description=None, bug_hint=True, log_reports=True, on_feedback=None, should_hint=None)` for the details; `report_bug=None` turns one tool off, a `*_description` replaces the tool's description. The environment can only turn it off, also against code. |
 | `attributes` | `{}` | | Domain attributes added to every span the SDK opens: values that do not change in a process (deployment, region). |
 | `attributes_provider` | `None` | | `provider(request: ProviderRequest) -> Mapping`, called once per MCP message before the span starts, in that message's context. `request` gives `method`, `tool_name`, `prompt_name`, `params` (intent removed), `meta`, `client_name`, `client_version`, `session_id` and `headers`. An exception or a bad value never fails the call. |
 | `baggage_attributes` | `()` | | Baggage keys copied from the incoming context onto the span. |
@@ -191,8 +197,10 @@ uv run mypy && uv run pyright
 
 The fixture tests read `../spec/fixtures/*.json`; change a fixture before you
 change behaviour. The live tests in `tests/live` need an MCP library and skip
-without one: `uv run --with "mcp>=2" pytest tests/live`, or `--with "mcp<2"`,
-or `--with "fastmcp>=2,<3"`. `uv run --with "mcp<2" python
+without one: `uv run --with "mcp>=2" python -m pytest tests/live`, or
+`--with "mcp<2"`, or `--with "fastmcp>=2,<3"` (`python -m pytest`, because a
+bare `pytest` script can run in the project environment without the
+`--with` package and skip every test). `uv run --with "mcp<2" python
 benchmarks/overhead.py` measures the latency the SDK adds to one tool call.
 Each library generation gives one SERVER span per request and one CLIENT span
 per call: the SDK replaces the span middleware of `mcp` 2.x, turns the client
