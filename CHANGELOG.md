@@ -18,6 +18,10 @@ own version; a line names the package it affects.
 - spec: the draft upstream proposal `spec/upstream/semconv-proposal.md` for
   `gen_ai.tool.call.intent` and the `gen_ai.feedback.*` group.
 - docs: the design record `docs/design/mcp.md`.
+- docs: the READMEs carry copy-paste quickstarts for both languages, the
+  zero-code setup, the configuration table with the domain attributes, the
+  attribute table with the proposed names marked, and the content-capture
+  note.
 - ci: the release workflows (`release-python.yml`, `release-typescript.yml`)
   on tag push, with PyPI and npm trusted publishing behind an environment
   approval, every action pinned to a commit and moved by Dependabot, and
