@@ -133,6 +133,32 @@ def test_record_feedback_outside_a_request_names_the_client_it_is_given() -> Non
     assert helper.parent is None
 
 
+def test_record_feedback_outside_a_request_runs_the_provider() -> None:
+    seen: list[str | None] = []
+
+    def provider(request: Any) -> dict[str, str]:
+        seen.append(request.tool_name)
+        return {"example.tenant": "acme"}
+
+    h = Harness(attributes_provider=provider, metric_attributes=["example.tenant"])
+    h.core.record_feedback("report_bug", REPORT, client="batch")
+
+    assert seen == ["report_bug"]
+    assert h.reports[0].attributes == {"example.tenant": "acme"}
+    assert h.counter_points()[0]["example.tenant"] == "acme"
+
+
+def test_an_empty_bug_report_is_accepted_not_refused() -> None:
+    h = Harness()
+    result = h.core.record_feedback(
+        "report_bug", {"tool_name": "none", "summary": "nothing", "goal": "g"}
+    )
+    assert "isError" not in result
+    assert h.reports[0].category == "empty"
+    assert h.reports[0].tool_name == ""
+    assert h.reports[0].actual == ""
+
+
 def test_record_feedback_refuses_a_report_without_its_required_fields() -> None:
     h = Harness()
     result = h.core.record_feedback("report_bug", {"summary": "s"})

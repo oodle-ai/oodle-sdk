@@ -289,6 +289,11 @@ def _one_of(value: Any, allowed: tuple[str, ...], default: str) -> str:
     return text if text in allowed else default
 
 
+def _none_like(value: Any) -> bool:
+    """Empty, or a word an agent writes for "no value" (none, n/a, null, -)."""
+    return _text(value).strip().lower() in _NONE_LIKE
+
+
 def _text(value: Any) -> str:
     if value is None:
         return ""
@@ -406,8 +411,23 @@ class Feedback:
         """Turn the arguments of a feedback call into a report, or refuse it."""
         is_bug = tool == self.report_bug
         schema = REPORT_BUG_SCHEMA if is_bug else REQUEST_FEATURE_SCHEMA
+        # A bug report that says "no tool" and names no actual problem is the
+        # shape a model that is made to call a tool files. It is kept as a
+        # report with the category ``empty``, not refused: an ``actual`` that
+        # is empty or none-like is then not a missing field. A report without
+        # any ``tool_name`` is still refused for that field.
+        tool_text = _text(arguments.get("tool_name")).strip()
+        empty_report = (
+            is_bug
+            and tool_text != ""
+            and _none_like(tool_text)
+            and _none_like(arguments.get("actual"))
+        )
         missing = [
-            key for key in schema["required"] if _text(arguments.get(key)).strip() == ""
+            key
+            for key in schema["required"]
+            if _text(arguments.get(key)).strip() == ""
+            and not (empty_report and key == "actual")
         ]
         if missing:
             return Refusal("Missing required arguments: " + ", ".join(missing))
@@ -416,6 +436,8 @@ class Feedback:
             category = _one_of(
                 arguments.get("category", "error"), BUG_CATEGORIES, DEFAULT_CATEGORY
             )
+            if empty_report:
+                category = CATEGORY_EMPTY
             fields: tuple[str, ...] = _BUG_FIELDS
         else:
             kind = semconv.FEEDBACK_TYPE_FEATURE_REQUEST
@@ -425,15 +447,9 @@ class Feedback:
             fields = _FEATURE_FIELDS
         values = {key: _text(arguments.get(key)) for key in fields}
         # "none" is what the schema offers an agent that reports no tool; as a
-        # tool name it would mislead a dashboard.
-        if values.get("tool_name", "").strip().lower() in ("", "none"):
+        # tool name it, or any other none-like text, would mislead a dashboard.
+        if _none_like(values.get("tool_name")):
             values["tool_name"] = ""
-        if (
-            is_bug
-            and not values["tool_name"]
-            and values.get("actual", "").strip().lower() in _NONE_LIKE
-        ):
-            category = CATEGORY_EMPTY
         if values.get("arguments"):
             values["arguments"] = self._redact_arguments(values["arguments"])
         return FeedbackReport(

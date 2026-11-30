@@ -153,7 +153,7 @@ A `report_bug` or `request_feature` call records these on its
 
 The feedback span also carries the reply (`report_id` and the message) as `gen_ai.tool.call.result`, like every helper span carries the value its function gives back.
 
-A host that receives a feedback call through its own code (a wrapper tool that dispatches to the real tools, a code runner, an agent path outside MCP) records it through `record_feedback(tool_name, arguments)` on the server core, which opens the same span, counts and publishes the report, and gives back the same `tools/call` result as a direct call. A wrapper tool that finds the intent inside its nested arguments gives it to `set_intent(value)`, so the request span and the helper spans opened after it carry it.
+A host that receives a feedback call through its own code (a wrapper tool that dispatches to the real tools, a code runner, an agent path outside MCP) records it through `record_feedback(tool_name, arguments)` on the server core, which opens the same span, counts and publishes the report, and gives back the same `tools/call` result as a direct call. Inside a request the report takes the client, the trace and the domain attributes of that request; outside one, the `attributes_provider` is called with the feedback call itself as the request (`tools/call`, the feedback tool name and its arguments), so a report filed from an agent path outside MCP carries the same domain attributes. A wrapper tool that finds the intent inside its nested arguments gives it to `set_intent(value)`, so the request span and the helper spans opened after it carry it.
 | domain attributes | | host application | See section 9. |
 
 The span keeps the full text of each field. Only the log line is cut (see

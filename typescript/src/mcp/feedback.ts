@@ -358,6 +358,11 @@ function oneOf(value: unknown, allowed: readonly string[], fallback: string): st
   return allowed.includes(text) ? text : fallback;
 }
 
+/** Empty, or a word an agent writes for "no value" (none, n/a, null, -). */
+function noneLike(value: unknown): boolean {
+  return NONE_LIKE.has(textOf(value).trim().toLowerCase());
+}
+
 function textOf(value: unknown): string {
   if (value === null || value === undefined) {
     return "";
@@ -493,7 +498,17 @@ export class Feedback {
     const isBug = tool === this.reportBug;
     const schema = isBug ? REPORT_BUG_SCHEMA : REQUEST_FEATURE_SCHEMA;
     const required = schema.required as readonly string[];
-    const missing = required.filter((key) => textOf(args[key]).trim() === "");
+    // A bug report that says "no tool" and names no actual problem is the
+    // shape a model that is made to call a tool files. It is kept as a report
+    // with the category `empty`, not refused: an `actual` that is empty or
+    // none-like is then not a missing field. A report without any `tool_name`
+    // is still refused for that field.
+    const toolText = textOf(args.tool_name).trim();
+    const emptyReport =
+      isBug && toolText !== "" && noneLike(toolText) && noneLike(args.actual);
+    const missing = required.filter(
+      (key) => textOf(args[key]).trim() === "" && !(emptyReport && key === "actual"),
+    );
     if (missing.length > 0) {
       return new Refusal(`Missing required arguments: ${missing.join(", ")}`);
     }
@@ -507,6 +522,9 @@ export class Feedback {
         BUG_CATEGORIES,
         DEFAULT_CATEGORY,
       );
+      if (emptyReport) {
+        category = CATEGORY_EMPTY;
+      }
       fields = BUG_FIELDS;
     } else {
       kind = semconv.FEEDBACK_TYPE_FEATURE_REQUEST;
@@ -522,17 +540,9 @@ export class Feedback {
       values[key] = textOf(args[key]);
     }
     // "none" is what the schema offers an agent that reports no tool; as a
-    // tool name it would mislead a dashboard.
-    const toolName = (values.tool_name ?? "").trim().toLowerCase();
-    if (toolName === "" || toolName === "none") {
+    // tool name it, or any other none-like text, would mislead a dashboard.
+    if (noneLike(values.tool_name)) {
       values.tool_name = "";
-    }
-    if (
-      isBug &&
-      values.tool_name === "" &&
-      NONE_LIKE.has((values.actual ?? "").trim().toLowerCase())
-    ) {
-      category = CATEGORY_EMPTY;
     }
     if (values.arguments) {
       values.arguments = this.redactArguments(values.arguments);

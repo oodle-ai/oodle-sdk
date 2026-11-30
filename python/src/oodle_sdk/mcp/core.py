@@ -792,7 +792,19 @@ class ServerCore(_CoreBase):
             client = client or inbound.facts.client_name
             domain = inbound.facts.domain
         else:
-            domain = self.domain.for_message(None, otel_context.get_current())
+            # No request is current: the provider sees the feedback call
+            # itself, so a host that derives its attributes from context
+            # variables gets them on a report filed outside MCP too.
+            request: ProviderRequest | None = None
+            if self.domain.wants_request:
+                request = ProviderRequest(
+                    method=semconv.METHOD_TOOLS_CALL,
+                    params={"name": tool_name, "arguments": dict(arguments)},
+                    meta={},
+                    tool_name=tool_name,
+                    client_name=client,
+                )
+            domain = self.domain.for_message(request, otel_context.get_current())
         report = self.feedback.build(
             tool_name, arguments, client=client, trace_id=trace_id, domain=domain
         )

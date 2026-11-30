@@ -1,0 +1,112 @@
+{
+  "$schema": "./fixture.schema.json",
+  "name": "report_bug_with_nothing_in_it_and_no_actual",
+  "description": "A bug report with tool_name 'none' and no actual at all is accepted with the category empty, not refused: that is the exact shape a model made to call a tool files, and a triage query must find it.",
+  "side": "server",
+  "transport": {
+    "kind": "streamable_http",
+    "http": {
+      "headers": {
+        "mcp-protocol-version": "2025-11-25"
+      },
+      "http_version": "1.1"
+    }
+  },
+  "server": {
+    "tools": []
+  },
+  "exchange": [
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 41,
+        "method": "tools/call",
+        "params": {
+          "name": "report_bug",
+          "arguments": {
+            "tool_name": "None",
+            "summary": "no tool lists hosts",
+            "goal": "find the host of a pod",
+            "category": "error"
+          }
+        }
+      },
+      "reply": null
+    }
+  ],
+  "expect": {
+    "handler_requests": [
+      null
+    ],
+    "spans": [
+      {
+        "name": "tools/call report_bug",
+        "kind": "SERVER",
+        "status": {
+          "code": "UNSET"
+        },
+        "parent": "none",
+        "attributes": {}
+      },
+      {
+        "name": "execute_tool report_bug",
+        "kind": "INTERNAL",
+        "status": {
+          "code": "UNSET"
+        },
+        "parent": {
+          "span": "tools/call report_bug"
+        },
+        "attributes": {
+          "gen_ai.feedback.type": "bug",
+          "gen_ai.feedback.summary": "no tool lists hosts",
+          "gen_ai.feedback.category": "empty",
+          "gen_ai.tool.call.result": {
+            "$contains": "report_id"
+          }
+        },
+        "absent_attributes": [
+          "gen_ai.feedback.tool.name",
+          "gen_ai.feedback.actual"
+        ]
+      }
+    ],
+    "metrics": [
+      {
+        "name": "mcp.server.operation.duration",
+        "attributes": {
+          "mcp.method.name": "tools/call",
+          "mcp.protocol.version": "2025-11-25",
+          "network.transport": "tcp",
+          "network.protocol.name": "http",
+          "network.protocol.version": "1.1",
+          "gen_ai.operation.name": "execute_tool",
+          "gen_ai.tool.name": "report_bug"
+        },
+        "count": 1
+      },
+      {
+        "name": "gen_ai.feedback.reports",
+        "attributes": {
+          "gen_ai.feedback.type": "bug",
+          "gen_ai.feedback.category": "empty",
+          "gen_ai.feedback.severity": "workaround"
+        },
+        "value": 1
+      }
+    ],
+    "feedback_hook": [
+      {
+        "type": "bug",
+        "summary": "no tool lists hosts",
+        "tool_name": {
+          "$absent": true
+        },
+        "category": "empty",
+        "actual": {
+          "$absent": true
+        }
+      }
+    ]
+  }
+}

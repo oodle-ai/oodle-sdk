@@ -14,6 +14,7 @@ import {
 import { beforeAll, expect, test } from "vitest";
 import { semconv } from "../src/index.js";
 import {
+  type AttributesProvider,
   type FeedbackReport,
   InboundMessage,
   ServerCore,
@@ -54,7 +55,11 @@ class Harness {
   readonly core: ServerCore;
 
   constructor(
-    options: { attributes?: Record<string, unknown>; metricAttributes?: string[] } = {},
+    options: {
+      attributes?: Record<string, unknown>;
+      attributesProvider?: AttributesProvider;
+      metricAttributes?: string[];
+    } = {},
   ) {
     const tracerProvider = new TracerProvider({
       spanProcessors: [new SimpleSpanProcessor({ exporter: this.exporter })],
@@ -159,6 +164,34 @@ test("recordFeedback outside a request names the client it is given", () => {
   expect(h.report().client).toBe("batch");
   expect(h.report().traceId).toBe("");
   expect(h.span("execute_tool request_feature").parentSpanContext).toBeUndefined();
+});
+
+test("recordFeedback outside a request runs the provider", async () => {
+  const seen: (string | undefined)[] = [];
+  const h = new Harness({
+    attributesProvider: (request) => {
+      seen.push(request.toolName);
+      return { "example.tenant": "acme" };
+    },
+    metricAttributes: ["example.tenant"],
+  });
+  h.core.recordFeedback("report_bug", REPORT, { client: "batch" });
+  expect(seen).toEqual(["report_bug"]);
+  expect(h.report().attributes).toEqual({ "example.tenant": "acme" });
+  expect((await h.counterPoints())[0]?.["example.tenant"]).toBe("acme");
+});
+
+test("an empty bug report is accepted, not refused", () => {
+  const h = new Harness();
+  const result = h.core.recordFeedback("report_bug", {
+    tool_name: "none",
+    summary: "nothing",
+    goal: "g",
+  });
+  expect(result.isError).toBeUndefined();
+  expect(h.report().category).toBe("empty");
+  expect(h.report().toolName).toBe("");
+  expect(h.report().actual).toBe("");
 });
 
 test("recordFeedback refuses a report without its required fields", () => {

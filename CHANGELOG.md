@@ -16,7 +16,8 @@ own version; a line names the package it affects.
 - spec: `absent_metrics` in the fixture format names instruments that must
   record no point after an exchange; `notification_opens_no_span` uses it.
 - spec: a bug report that names no tool and no actual problem gets the
-  category `empty` (a model made to call a tool files such a report); the
+  category `empty` (a model made to call a tool files such a report) and is
+  accepted with an empty `actual` instead of refused; the
   feedback span carries the reply as `gen_ai.tool.call.result`; an
   `attributes_provider` on a stateless server may read context variables.
 - python, typescript: the surface for a host that runs tools behind a
