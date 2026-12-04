@@ -17,8 +17,9 @@ own version; a line names the package it affects.
   record no point after an exchange; `notification_opens_no_span` uses it.
 - spec: a bug report that names no tool and no actual problem gets the
   category `empty` (a model made to call a tool files such a report) and is
-  accepted with an empty `actual` instead of refused; an agent cannot set
-  `empty` itself, and a none-like tool name stays when the server registered
+  accepted with an empty `actual` instead of refused and answered with a
+  message that says the report names no problem (the `empty_report_message`
+  option replaces the text); an agent cannot set `empty` itself, and a none-like tool name stays when the server registered
   a tool by that name; the feedback span carries the reply as
   `gen_ai.tool.call.result`; an `attributes_provider` on a stateless server
   may read context variables.

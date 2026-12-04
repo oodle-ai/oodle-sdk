@@ -66,7 +66,9 @@ class FeedbackConfig:
     ``report_bug`` and ``request_feature`` hold the tool names; ``None``
     turns one tool off. ``team`` fills the ``{team}`` slot of the default
     descriptions and the reply; a per-tool description replaces the default
-    text as a whole.
+    text as a whole. ``empty_report_message`` replaces the reply to a bug
+    report with the category ``empty`` (no tool, no problem); its ``{tool}``
+    slot takes the report_bug name and ``{team}`` the team.
     """
 
     enabled: bool = True
@@ -75,6 +77,7 @@ class FeedbackConfig:
     team: str = DEFAULT_TEAM
     report_bug_description: str | None = None
     request_feature_description: str | None = None
+    empty_report_message: str | None = None
     bug_hint: bool = True
     log_reports: bool = True
     on_feedback: Callable[[FeedbackReport], None] | None = None

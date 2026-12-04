@@ -18,7 +18,7 @@ from typing import Any, Final
 
 from oodle_sdk._core import semconv
 from oodle_sdk._core.content import Redactor, dumps
-from oodle_sdk.mcp.config import FeedbackConfig
+from oodle_sdk.mcp.config import REPORT_BUG, FeedbackConfig
 
 logger = logging.getLogger("oodle_sdk.mcp.feedback")
 
@@ -79,6 +79,12 @@ REPLY_MESSAGE: Final = (
 )
 BUG_HINT: Final = (
     "If this error seems like a bug or blocks your progress, report it with {tool}."
+)
+# The reply to a bug report with the category ``empty``: the generic thanks
+# would confirm a model that files reports without a problem in them.
+EMPTY_REPORT_MESSAGE: Final = (
+    "This report names no tool and no problem, so it is recorded as empty. "
+    "Call {tool} only when a tool failed you. Continue the task."
 )
 
 REPORT_BUG_SCHEMA: Final[dict[str, Any]] = {
@@ -494,11 +500,23 @@ class Feedback:
         return dumps(self._redactor.redact(parsed))
 
     def reply(self, report: FeedbackReport) -> dict[str, Any]:
-        body = {
-            "report_id": report.id,
-            "message": REPLY_MESSAGE.format(team=self._config.team),
-        }
+        """The ``tools/call`` result of an accepted report.
+
+        A bug report with the category ``empty`` gets the empty-report
+        message instead of the thanks, on every path that records a report.
+        """
+        if report.category == CATEGORY_EMPTY:
+            template = self._config.empty_report_message or EMPTY_REPORT_MESSAGE
+        else:
+            template = REPLY_MESSAGE
+        body = {"report_id": report.id, "message": self._fill(template)}
         return {"content": [{"type": "text", "text": dumps(body)}]}
+
+    def _fill(self, template: str) -> str:
+        # Plain replacement, not str.format: a host's own text may hold braces.
+        return template.replace("{team}", self._config.team).replace(
+            "{tool}", self.report_bug or REPORT_BUG
+        )
 
     def publish(self, report: FeedbackReport) -> None:
         """Send the report to the log and the hook."""

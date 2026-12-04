@@ -15,6 +15,7 @@ import { beforeAll, expect, test } from "vitest";
 import { semconv } from "../src/index.js";
 import {
   type AttributesProvider,
+  type FeedbackConfig,
   type FeedbackReport,
   type FeedbackResult,
   InboundMessage,
@@ -56,6 +57,7 @@ const FEATURE = {
 };
 
 interface HarnessOptions {
+  feedback?: FeedbackConfig;
   attributes?: Record<string, unknown>;
   attributesProvider?: AttributesProvider;
   metricAttributes?: string[];
@@ -69,12 +71,12 @@ class Harness {
   readonly reports: FeedbackReport[] = [];
   readonly core: ServerCore;
 
-  constructor({ tools, ...options }: HarnessOptions = {}) {
+  constructor({ tools, feedback, ...options }: HarnessOptions = {}) {
     const tracerProvider = new TracerProvider({
       spanProcessors: [new SimpleSpanProcessor({ exporter: this.exporter })],
     });
     this.core = new ServerCore(
-      { feedback: { onFeedback: (r) => this.reports.push(r) }, ...options },
+      { feedback: { ...feedback, onFeedback: (r) => this.reports.push(r) }, ...options },
       tools === undefined ? undefined : new ServerRegistry({ tools }),
       {
         tracerProvider,
@@ -226,6 +228,35 @@ test("an empty bug report is accepted, not refused", () => {
   expect(h.report().category).toBe("empty");
   expect(h.report().toolName).toBe("");
   expect(h.report().actual).toBe("");
+});
+
+test("an empty bug report gets the empty reply", () => {
+  const h = new Harness();
+  const result = h.core.recordFeedback("report_bug", {
+    tool_name: "none",
+    summary: "nothing",
+    goal: "g",
+  });
+  const message = replyBody(result).message ?? "";
+  expect(message.startsWith("This report names no tool and no problem")).toBe(true);
+  expect(message).toContain("Call report_bug only when a tool failed you");
+});
+
+test("the empty reply is configurable and fills the tool slot", () => {
+  const h = new Harness({
+    feedback: {
+      reportBug: "file_bug",
+      emptyReportMessage: "No problem here; {tool} is for failures.",
+    },
+  });
+  const empty = h.core.recordFeedback("file_bug", {
+    tool_name: "none",
+    summary: "nothing",
+    goal: "g",
+  });
+  const real = h.core.recordFeedback("file_bug", REPORT);
+  expect(replyBody(empty).message).toBe("No problem here; file_bug is for failures.");
+  expect(replyBody(real).message?.startsWith("Thank you.")).toBe(true);
 });
 
 test("an agent cannot set the empty category on a real problem", () => {

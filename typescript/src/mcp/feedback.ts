@@ -13,7 +13,7 @@ import { charCount, dumps, Redactor, take } from "../core/content.js";
 import type { JsonObject } from "../core/jsonvalue.js";
 import { describeError, Logger } from "../core/logging.js";
 import * as semconv from "../core/semconv.js";
-import { type FeedbackSettings, feedbackToolNames } from "./config.js";
+import { type FeedbackSettings, feedbackToolNames, REPORT_BUG } from "./config.js";
 
 const logger = new Logger("oodle_sdk.mcp.feedback");
 
@@ -83,6 +83,11 @@ export const REPLY_MESSAGE =
   "Thank you. Every report reaches {team}. Do not wait for a reply: continue the task.";
 export const BUG_HINT =
   "If this error seems like a bug or blocks your progress, report it with {tool}.";
+// The reply to a bug report with the category `empty`: the generic thanks
+// would confirm a model that files reports without a problem in them.
+export const EMPTY_REPORT_MESSAGE =
+  "This report names no tool and no problem, so it is recorded as empty. " +
+  "Call {tool} only when a tool failed you. Continue the task.";
 
 export const REPORT_BUG_SCHEMA: Readonly<JsonObject> = {
   type: "object",
@@ -600,12 +605,24 @@ export class Feedback {
     return dumps(this.redactor.redact(parsed));
   }
 
+  /**
+   * The `tools/call` result of an accepted report. A bug report with the
+   * category `empty` gets the empty-report message instead of the thanks,
+   * on every path that records a report.
+   */
   reply(report: FeedbackReport): FeedbackResult {
-    const body = {
-      report_id: report.id,
-      message: fill(REPLY_MESSAGE, "team", this.config.team),
+    const template =
+      report.category === CATEGORY_EMPTY
+        ? (this.config.emptyReportMessage ?? EMPTY_REPORT_MESSAGE)
+        : REPLY_MESSAGE;
+    const message = fill(
+      fill(template, "team", this.config.team),
+      "tool",
+      this.reportBug ?? REPORT_BUG,
+    );
+    return {
+      content: [{ type: "text", text: dumps({ report_id: report.id, message }) }],
     };
-    return { content: [{ type: "text", text: dumps(body) }] };
   }
 
   /** Send the report to the log and the hook. */

@@ -131,13 +131,16 @@
       "additionalProperties": false
     },
     "Reply": {
-      "description": "The tools/call result of an accepted report: one text content item that holds this object as compact JSON, no structuredContent. The message template takes {team}.",
+      "description": "The tools/call result of an accepted report: one text content item that holds this object as compact JSON, no structuredContent. The message is the first template, except for a bug report with the category empty, which gets the second: the generic thanks would confirm a model that files reports without a problem in them. The second template is configurable (empty_report_message); a host text replaces it whole. Both templates take {team} (the configured team) and {tool} (the configured report_bug name), by plain replacement.",
       "type": "object",
       "properties": {
         "report_id": { "type": "string", "pattern": "^[0-9a-f]{32}$" },
         "message": {
           "type": "string",
-          "const": "Thank you. Every report reaches {team}. Do not wait for a reply: continue the task."
+          "enum": [
+            "Thank you. Every report reaches {team}. Do not wait for a reply: continue the task.",
+            "This report names no tool and no problem, so it is recorded as empty. Call {tool} only when a tool failed you. Continue the task."
+          ]
         }
       },
       "required": ["report_id", "message"]

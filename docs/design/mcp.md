@@ -181,7 +181,7 @@ Cardinality guard: a method outside the MCP method set becomes `_OTHER`, and so 
 
 - Two tools, with lenient schemas: `report_bug` (tool_name, summary, goal, actual; optional expected, arguments, workaround, category, severity, model) and `request_feature` (summary, goal, proposal; optional workaround, tool_name, kind, severity, model). An unknown category or severity maps to a default, so a report is never refused.
 - Each tool can be turned off or renamed. The SDK lists both on every `tools/list`, after any filter the server applies, so an agent never has to search for them.
-- A report goes to: the span attributes `gen_ai.feedback.*` (section 4a), a `gen_ai.feedback` span event, the `gen_ai.feedback.reports` counter, a JSON log line on the `oodle_sdk.mcp.feedback` logger, and an `on_feedback(report)` hook. The reply holds `report_id` and a "continue the task" message.
+- A report goes to: the span attributes `gen_ai.feedback.*` (section 4a), a `gen_ai.feedback` span event, the `gen_ai.feedback.reports` counter, a JSON log line on the `oodle_sdk.mcp.feedback` logger, and an `on_feedback(report)` hook. The reply holds `report_id` and a "continue the task" message. A bug report with the category `empty` gets a message that says the report names no problem and that the agent calls the bug tool only after a tool failed it, because the thanks would confirm a model that files reports without a problem in them; `empty_report_message` replaces that text.
 - Bug hint (on by default when feedback is on): a result with `isError: true` gets one more text item that names `report_bug`. A hook (`should_hint(result)`) lets a server add the hint to other failures.
 
 Names: see section 4a.

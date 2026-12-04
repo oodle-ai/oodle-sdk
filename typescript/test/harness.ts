@@ -271,6 +271,7 @@ function configOf(fixture: Json, hook: (report: FeedbackReport) => void): McpCon
       requestFeature: tool("request_feature", "request_feature"),
       bugHint: (spec.bug_hint as boolean | undefined) ?? true,
       team: spec.team as string | undefined,
+      emptyReportMessage: spec.empty_report_message as string | undefined,
       logReports: (spec.log_reports as boolean | undefined) ?? true,
       onFeedback: hook,
     };

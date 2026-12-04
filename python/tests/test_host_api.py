@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 from collections.abc import Iterator
 from contextlib import contextmanager
+from dataclasses import replace
 from typing import Any
 
 import pytest
@@ -58,8 +59,9 @@ class Harness:
         provider.add_span_processor(SimpleSpanProcessor(self.exporter))
         self.reader = InMemoryMetricReader()
         self.reports: list[FeedbackReport] = []
+        feedback = options.pop("feedback", FeedbackConfig())
         config = McpConfig(
-            feedback=FeedbackConfig(on_feedback=self.reports.append), **options
+            feedback=replace(feedback, on_feedback=self.reports.append), **options
         )
         self.core = ServerCore(
             config,
@@ -198,6 +200,31 @@ def test_an_empty_bug_report_is_accepted_not_refused() -> None:
     assert h.report().category == "empty"
     assert h.report().tool_name == ""
     assert h.report().actual == ""
+
+
+def test_an_empty_bug_report_gets_the_empty_reply() -> None:
+    h = Harness()
+    result = h.core.record_feedback(
+        "report_bug", {"tool_name": "none", "summary": "nothing", "goal": "g"}
+    )
+    message = body_of(result)["message"]
+    assert message.startswith("This report names no tool and no problem")
+    assert "Call report_bug only when a tool failed you" in message
+
+
+def test_the_empty_reply_is_configurable_and_fills_the_tool_slot() -> None:
+    h = Harness(
+        feedback=FeedbackConfig(
+            report_bug="file_bug",
+            empty_report_message="No problem here; {tool} is for failures.",
+        )
+    )
+    empty = h.core.record_feedback(
+        "file_bug", {"tool_name": "none", "summary": "nothing", "goal": "g"}
+    )
+    real = h.core.record_feedback("file_bug", REPORT)
+    assert body_of(empty)["message"] == "No problem here; file_bug is for failures."
+    assert body_of(real)["message"].startswith("Thank you.")
 
 
 def test_an_agent_cannot_set_the_empty_category_on_a_real_problem() -> None:
