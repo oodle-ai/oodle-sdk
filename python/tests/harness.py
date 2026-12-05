@@ -199,6 +199,7 @@ def _config(
             request_feature=tool("request_feature", "request_feature"),
             bug_hint=feedback_raw.get("bug_hint", True),
             team=feedback_raw.get("team", FeedbackConfig().team),
+            empty_report_message=feedback_raw.get("empty_report_message"),
             log_reports=feedback_raw.get("log_reports", True),
             on_feedback=hook,
         )

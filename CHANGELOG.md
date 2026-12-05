@@ -15,6 +15,22 @@ own version; a line names the package it affects.
   `spec/fixtures/`.
 - spec: `absent_metrics` in the fixture format names instruments that must
   record no point after an exchange; `notification_opens_no_span` uses it.
+- spec: a bug report that names no tool and no actual problem gets the
+  category `empty` (a model made to call a tool files such a report) and is
+  accepted with an empty `actual` instead of refused and answered with a
+  message that says the report names no problem (the `empty_report_message`
+  option replaces the text); an agent cannot set `empty` itself, and a none-like tool name stays when the server registered
+  a tool by that name; the feedback span carries the reply as
+  `gen_ai.tool.call.result`; an `attributes_provider` on a stateless server
+  may read context variables.
+- python, typescript: the surface for a host that runs tools behind a
+  wrapper of its own: `record_feedback(tool_name, arguments)` records a
+  report the host's code received and gives the `tools/call` result,
+  `set_intent(value)` records an intent found inside nested arguments,
+  `ToolRun.set_error(type, description)` marks a helper span failed, and
+  the attribute names are public as `oodle_sdk.semconv` and the `semconv`
+  export of `@oodle-ai/sdk`; `recordFeedback` returns a `FeedbackResult`,
+  the `CallToolResult` shape a wrapper tool returns as it is.
 - spec: the draft upstream proposal `spec/upstream/semconv-proposal.md` for
   `gen_ai.tool.call.intent` and the `gen_ai.feedback.*` group.
 - docs: the design record `docs/design/mcp.md`.

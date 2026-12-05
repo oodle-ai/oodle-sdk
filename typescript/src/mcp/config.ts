@@ -85,6 +85,11 @@ export interface FeedbackConfig {
   team?: string;
   reportBugDescription?: string;
   requestFeatureDescription?: string;
+  /**
+   * The reply to a bug report with the category `empty` (no tool, no
+   * problem). `{tool}` takes the report_bug name and `{team}` the team.
+   */
+  emptyReportMessage?: string;
   bugHint?: boolean;
   logReports?: boolean;
   onFeedback?: FeedbackHook;
@@ -98,6 +103,7 @@ export interface FeedbackSettings {
   team: string;
   reportBugDescription: string | undefined;
   requestFeatureDescription: string | undefined;
+  emptyReportMessage: string | undefined;
   bugHint: boolean;
   logReports: boolean;
   onFeedback: FeedbackHook | undefined;
@@ -199,6 +205,7 @@ function resolveFeedback(option: FeedbackConfig | boolean | undefined): Feedback
     team: config.team ?? DEFAULT_TEAM,
     reportBugDescription: config.reportBugDescription,
     requestFeatureDescription: config.requestFeatureDescription,
+    emptyReportMessage: config.emptyReportMessage,
     bugHint: config.bugHint ?? true,
     logReports: config.logReports ?? true,
     onFeedback: config.onFeedback,

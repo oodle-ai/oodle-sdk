@@ -12,13 +12,13 @@ from __future__ import annotations
 import json
 import logging
 import uuid
-from collections.abc import Mapping
+from collections.abc import Container, Mapping
 from dataclasses import dataclass, field
 from typing import Any, Final
 
 from oodle_sdk._core import semconv
 from oodle_sdk._core.content import Redactor, dumps
-from oodle_sdk.mcp.config import FeedbackConfig
+from oodle_sdk.mcp.config import REPORT_BUG, FeedbackConfig
 
 logger = logging.getLogger("oodle_sdk.mcp.feedback")
 
@@ -31,7 +31,16 @@ BUG_CATEGORIES: Final = (
     "bad_description",
     "slow",
     "other",
+    "empty",
 )
+# The category the SDK sets when a bug report names no tool and no actual
+# problem: a model that is made to call a tool files such a report, and a
+# dashboard or a triage query skips the category.
+CATEGORY_EMPTY: Final = "empty"
+_NONE_LIKE: Final = frozenset({"", "none", "n/a", "na", "null", "nil", "-"})
+# The categories an agent may send. ``empty`` is the SDK's own verdict, so an
+# agent that sends it for a real problem gets the default.
+AGENT_BUG_CATEGORIES: Final = tuple(c for c in BUG_CATEGORIES if c != CATEGORY_EMPTY)
 FEATURE_KINDS: Final = (
     "new_tool",
     "tool_change",
@@ -70,6 +79,12 @@ REPLY_MESSAGE: Final = (
 )
 BUG_HINT: Final = (
     "If this error seems like a bug or blocks your progress, report it with {tool}."
+)
+# The reply to a bug report with the category ``empty``: the generic thanks
+# would confirm a model that files reports without a problem in them.
+EMPTY_REPORT_MESSAGE: Final = (
+    "This report names no tool and no problem, so it is recorded as empty. "
+    "Call {tool} only when a tool failed you. Continue the task."
 )
 
 REPORT_BUG_SCHEMA: Final[dict[str, Any]] = {
@@ -283,6 +298,11 @@ def _one_of(value: Any, allowed: tuple[str, ...], default: str) -> str:
     return text if text in allowed else default
 
 
+def _none_like(value: Any) -> bool:
+    """Empty, or a word an agent writes for "no value" (none, n/a, null, -)."""
+    return _text(value).strip().lower() in _NONE_LIKE
+
+
 def _text(value: Any) -> str:
     if value is None:
         return ""
@@ -396,20 +416,50 @@ class Feedback:
         client: str | None,
         trace_id: str,
         domain: Mapping[str, Any],
+        known_tools: Container[str] | None = None,
     ) -> FeedbackReport | Refusal:
-        """Turn the arguments of a feedback call into a report, or refuse it."""
+        """Turn the arguments of a feedback call into a report, or refuse it.
+
+        ``known_tools`` are the names the server registered: a none-like
+        tool name stays a tool name when it is one of them.
+        """
         is_bug = tool == self.report_bug
         schema = REPORT_BUG_SCHEMA if is_bug else REQUEST_FEATURE_SCHEMA
+        # "none" is what the schema offers an agent that reports no tool; as a
+        # tool name it, or any other none-like text, would mislead a dashboard,
+        # unless the server did register a tool by that name.
+        tool_text = _text(arguments.get("tool_name")).strip()
+        no_tool = _none_like(tool_text) and not (
+            known_tools is not None and tool_text in known_tools
+        )
+        # A bug report that says "no tool" and names no actual problem is the
+        # shape a model that is made to call a tool files. It is kept as a
+        # report with the category ``empty``, not refused: an ``actual`` that
+        # is empty or none-like is then not a missing field. A report without
+        # any ``tool_name`` is still refused for that field.
+        empty_report = (
+            is_bug
+            and tool_text != ""
+            and no_tool
+            and _none_like(arguments.get("actual"))
+        )
         missing = [
-            key for key in schema["required"] if _text(arguments.get(key)).strip() == ""
+            key
+            for key in schema["required"]
+            if _text(arguments.get(key)).strip() == ""
+            and not (empty_report and key == "actual")
         ]
         if missing:
             return Refusal("Missing required arguments: " + ", ".join(missing))
         if is_bug:
             kind = semconv.FEEDBACK_TYPE_BUG
             category = _one_of(
-                arguments.get("category", "error"), BUG_CATEGORIES, DEFAULT_CATEGORY
+                arguments.get("category", "error"),
+                AGENT_BUG_CATEGORIES,
+                DEFAULT_CATEGORY,
             )
+            if empty_report:
+                category = CATEGORY_EMPTY
             fields: tuple[str, ...] = _BUG_FIELDS
         else:
             kind = semconv.FEEDBACK_TYPE_FEATURE_REQUEST
@@ -418,9 +468,7 @@ class Feedback:
             )
             fields = _FEATURE_FIELDS
         values = {key: _text(arguments.get(key)) for key in fields}
-        # "none" is what the schema offers an agent that reports no tool; as a
-        # tool name it would mislead a dashboard.
-        if values.get("tool_name", "").strip().lower() in ("", "none"):
+        if no_tool and "tool_name" in values:
             values["tool_name"] = ""
         if values.get("arguments"):
             values["arguments"] = self._redact_arguments(values["arguments"])
@@ -452,11 +500,23 @@ class Feedback:
         return dumps(self._redactor.redact(parsed))
 
     def reply(self, report: FeedbackReport) -> dict[str, Any]:
-        body = {
-            "report_id": report.id,
-            "message": REPLY_MESSAGE.format(team=self._config.team),
-        }
+        """The ``tools/call`` result of an accepted report.
+
+        A bug report with the category ``empty`` gets the empty-report
+        message instead of the thanks, on every path that records a report.
+        """
+        if report.category == CATEGORY_EMPTY:
+            template = self._config.empty_report_message or EMPTY_REPORT_MESSAGE
+        else:
+            template = REPLY_MESSAGE
+        body = {"report_id": report.id, "message": self._fill(template)}
         return {"content": [{"type": "text", "text": dumps(body)}]}
+
+    def _fill(self, template: str) -> str:
+        # Plain replacement, not str.format: a host's own text may hold braces.
+        return template.replace("{team}", self._config.team).replace(
+            "{tool}", self.report_bug or REPORT_BUG
+        )
 
     def publish(self, report: FeedbackReport) -> None:
         """Send the report to the log and the hook."""

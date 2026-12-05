@@ -300,6 +300,11 @@ class InboundMessage(_Operation):
         if traced:
             self._inbound_token = _current_inbound.set(self)
 
+    @staticmethod
+    def current() -> InboundMessage | None:
+        """The message whose handler runs in the current context, if any."""
+        return _current_inbound.get()
+
     def complete(self, reply: Mapping[str, Any] | None) -> dict[str, Any] | None:
         """Record the reply and give the reply the client must see."""
         if not self.traced:
@@ -374,6 +379,15 @@ class ToolRun:
             self.span.set_attribute(
                 semconv.GEN_AI_TOOL_CALL_RESULT, self._core.content(value)
             )
+
+    def set_error(self, error_type: str, description: str = "") -> None:
+        """Mark the run as failed without an exception.
+
+        For a wrapper that catches the tool's exception and returns an error
+        payload: the span still needs ``error.type`` and the error status.
+        """
+        self.span.set_attribute(semconv.ERROR_TYPE, error_type)
+        self.span.set_status(Status(StatusCode.ERROR, description))
 
 
 class _CoreBase:
@@ -738,39 +752,102 @@ class ServerCore(_CoreBase):
         params: Mapping[str, Any],
     ) -> dict[str, Any]:
         arguments = as_object(params.get("arguments")) or {}
-        span_context = inbound.span.get_span_context()
-        trace_id = (
-            format(span_context.trace_id, "032x")
-            if span_context.is_valid and span_context.trace_flags.sampled
-            else ""
-        )
-        report = self.feedback.build(
-            tool_name,
-            arguments,
-            client=inbound.facts.client_name,
-            trace_id=trace_id,
-            domain=inbound.facts.domain,
-        )
-        if isinstance(report, Refusal):
-            result: dict[str, Any] = {
-                "content": [{"type": "text", "text": report.text}],
-                "isError": True,
-            }
-        else:
-            self._record_feedback(tool_name, arguments, report)
-            result = self.feedback.reply(report)
+        # The inbound message is current here: receive() set it before.
+        result = self.record_feedback(tool_name, arguments)
         reply: dict[str, Any] = {"jsonrpc": "2.0", "result": result}
         if "id" in message:
             reply["id"] = message["id"]
         return reply
 
+    def record_feedback(
+        self,
+        tool_name: str,
+        arguments: Mapping[str, Any],
+        *,
+        client: str | None = None,
+    ) -> dict[str, Any]:
+        """Record a feedback report and give the ``tools/call`` result for it.
+
+        For a host that receives a feedback call through its own code: a
+        wrapper tool that dispatches to the real tools, a code runner, or an
+        agent path outside MCP. ``tool_name`` is the configured name of the
+        feedback tool (``report_bug`` or ``request_feature``). An explicit
+        ``client`` wins; otherwise the report names the client of the current
+        request. Inside a request the report joins its trace and takes its
+        domain attributes; outside one the trace id is empty and the domain
+        comes from the provider, the baggage and the static attributes. The
+        result is the reply the SDK gives to a direct call: the report id and
+        a message, or a refusal with ``isError`` when a required argument is
+        missing.
+        """
+        if not self.feedback.is_feedback_tool(tool_name):
+            raise ValueError(f"{tool_name!r} is not a feedback tool of this server")
+        inbound = _current_inbound.get()
+        span = inbound.span if inbound is not None else trace.get_current_span()
+        span_context = span.get_span_context()
+        trace_id = (
+            format(span_context.trace_id, "032x")
+            if span_context.is_valid and span_context.trace_flags.sampled
+            else ""
+        )
+        if inbound is not None:
+            client = client or inbound.facts.client_name
+            domain = inbound.facts.domain
+        else:
+            # No request is current: the provider sees the feedback call
+            # itself, so a host that derives its attributes from context
+            # variables gets them on a report filed outside MCP too.
+            request: ProviderRequest | None = None
+            if self.domain.wants_request:
+                request = ProviderRequest(
+                    method=semconv.METHOD_TOOLS_CALL,
+                    params={"name": tool_name, "arguments": dict(arguments)},
+                    meta={},
+                    tool_name=tool_name,
+                    client_name=client,
+                )
+            domain = self.domain.for_message(request, otel_context.get_current())
+        report = self.feedback.build(
+            tool_name,
+            arguments,
+            client=client,
+            trace_id=trace_id,
+            domain=domain,
+            known_tools=self.registry.known_tools(),
+        )
+        if isinstance(report, Refusal):
+            return {
+                "content": [{"type": "text", "text": report.text}],
+                "isError": True,
+            }
+        return self._record_feedback(tool_name, arguments, report)
+
+    def set_intent(self, intent: str) -> bool:
+        """Record the intent of the current request after the fact.
+
+        A wrapper tool that finds the intent inside its nested arguments
+        (through ``core.intent.take``) calls this, so the request span and
+        every ``execute_tool`` span opened after it carry the value. False
+        when no request is current.
+        """
+        inbound = _current_inbound.get()
+        if inbound is None:
+            return False
+        value = intent[: self.settings.max_content_chars]
+        inbound.facts.intent = value
+        inbound.facts.attributes[semconv.GEN_AI_TOOL_CALL_INTENT] = value
+        inbound.span.set_attribute(semconv.GEN_AI_TOOL_CALL_INTENT, value)
+        return True
+
     def _record_feedback(
         self, tool_name: str, arguments: Mapping[str, Any], report: FeedbackReport
-    ) -> None:
+    ) -> dict[str, Any]:
         attrs = report.span_attributes()
+        result = self.feedback.reply(report)
         with self.tool_span(tool_name, arguments) as run:
             run.span.set_attributes(attrs)
             run.span.add_event(semconv.EVENT_GEN_AI_FEEDBACK, attributes=attrs)
+            run.set_result(result)
         counter_attrs: dict[str, Any] = {
             semconv.GEN_AI_FEEDBACK_TYPE: report.type,
             semconv.GEN_AI_FEEDBACK_CATEGORY: report.category,
@@ -786,6 +863,7 @@ class ServerCore(_CoreBase):
         counter_attrs.update(self.domain.for_metrics(report.attributes))
         self.instruments.feedback_reports.add(1, counter_attrs)
         self.feedback.publish(report)
+        return result
 
     # -- replies -------------------------------------------------------------------
 

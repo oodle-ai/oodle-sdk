@@ -8,6 +8,7 @@
  * hooks feed.
  */
 
+export * as semconv from "../core/semconv.js";
 export {
   type AttributesProvider,
   type FeedbackConfig,
@@ -30,7 +31,7 @@ export {
   type ServerRegistryInit,
   ToolRun,
 } from "./core.js";
-export { FeedbackReport, Refusal } from "./feedback.js";
+export { FeedbackReport, type FeedbackResult, Refusal } from "./feedback.js";
 export {
   type InstrumentClientOptions,
   type InstrumentOptions,

@@ -105,6 +105,10 @@ PROPOSED: Final = frozenset(
         MCP_RESOURCE_CONTENTS,
     }
 )
+# The proposed names that are signals, not span attributes.
+PROPOSED_SIGNALS: Final = frozenset(
+    {EVENT_GEN_AI_FEEDBACK, METRIC_GEN_AI_FEEDBACK_REPORTS}
+)
 
 # Every span attribute the SDK itself sets. A domain attribute with one of
 # these keys is ignored, because a host value there would break the
@@ -134,7 +138,7 @@ SDK_SPAN_ATTRIBUTES: Final = frozenset(
         MCP_CLIENT_NAME,
         MCP_CLIENT_VERSION,
     }
-    | (PROPOSED - {EVENT_GEN_AI_FEEDBACK, METRIC_GEN_AI_FEEDBACK_REPORTS})
+    | (PROPOSED - PROPOSED_SIGNALS)
 )
 
 # --- values ----------------------------------------------------------------
@@ -156,6 +160,7 @@ METHOD_TOOLS_CALL: Final = "tools/call"
 METHOD_PROMPTS_LIST: Final = "prompts/list"
 METHOD_PROMPTS_GET: Final = "prompts/get"
 METHOD_RESOURCES_READ: Final = "resources/read"
+METHOD_CANCELLED: Final = "notifications/cancelled"
 KNOWN_METHODS: Final = frozenset(
     {
         "completion/complete",
@@ -202,3 +207,74 @@ META_CLIENT_INFO: Final = "io.modelcontextprotocol/clientInfo"
 TRANSPORT_TCP: Final = "tcp"
 TRANSPORT_PIPE: Final = "pipe"
 PROTOCOL_HTTP: Final = "http"
+
+# Every name above: ``oodle_sdk.semconv`` re-exports this list, and a test
+# checks that no name is missing from it.
+__all__ = [
+    "CLIENT_ADDRESS",
+    "DURATION_BUCKETS",
+    "ERROR_TYPE",
+    "EVENT_GEN_AI_FEEDBACK",
+    "FEEDBACK_TYPE_BUG",
+    "FEEDBACK_TYPE_FEATURE_REQUEST",
+    "GEN_AI_FEEDBACK_ACTUAL",
+    "GEN_AI_FEEDBACK_CATEGORY",
+    "GEN_AI_FEEDBACK_EXPECTED",
+    "GEN_AI_FEEDBACK_ID",
+    "GEN_AI_FEEDBACK_MODEL",
+    "GEN_AI_FEEDBACK_PROPOSAL",
+    "GEN_AI_FEEDBACK_SEVERITY",
+    "GEN_AI_FEEDBACK_SUMMARY",
+    "GEN_AI_FEEDBACK_TOOL_CALL_ARGUMENTS",
+    "GEN_AI_FEEDBACK_TOOL_NAME",
+    "GEN_AI_FEEDBACK_TYPE",
+    "GEN_AI_FEEDBACK_WORKAROUND",
+    "GEN_AI_OPERATION_NAME",
+    "GEN_AI_PROMPT_NAME",
+    "GEN_AI_PROMPT_VARIABLES",
+    "GEN_AI_TOOL_CALL_ARGUMENTS",
+    "GEN_AI_TOOL_CALL_INTENT",
+    "GEN_AI_TOOL_CALL_RESULT",
+    "GEN_AI_TOOL_NAME",
+    "JSONRPC_REQUEST_ID",
+    "KNOWN_METHODS",
+    "MCP_CLIENT_NAME",
+    "MCP_CLIENT_VERSION",
+    "MCP_METHOD_NAME",
+    "MCP_PROTOCOL_VERSION",
+    "MCP_RESOURCE_CONTENTS",
+    "MCP_RESOURCE_URI",
+    "MCP_SESSION_ID",
+    "META_CLIENT_INFO",
+    "META_PROTOCOL_VERSION",
+    "METHOD_CANCELLED",
+    "METHOD_INITIALIZE",
+    "METHOD_PROMPTS_GET",
+    "METHOD_PROMPTS_LIST",
+    "METHOD_RESOURCES_READ",
+    "METHOD_TOOLS_CALL",
+    "METHOD_TOOLS_LIST",
+    "METRIC_CLIENT_OPERATION_DURATION",
+    "METRIC_CLIENT_SESSION_DURATION",
+    "METRIC_GEN_AI_FEEDBACK_REPORTS",
+    "METRIC_SERVER_OPERATION_DURATION",
+    "METRIC_SERVER_SESSION_DURATION",
+    "NETWORK_PROTOCOL_NAME",
+    "NETWORK_PROTOCOL_VERSION",
+    "NETWORK_TRANSPORT",
+    "NOT_SERVER_ERROR_CODES",
+    "OPERATION_EXECUTE_TOOL",
+    "OTHER",
+    "PROPOSED",
+    "PROPOSED_SIGNALS",
+    "PROTOCOL_HTTP",
+    "RESOURCE_URI_METHODS",
+    "RPC_STATUS_CODE",
+    "SDK_SPAN_ATTRIBUTES",
+    "SERVER_ADDRESS",
+    "SERVER_PORT",
+    "TOOL_ERROR",
+    "TRANSPORT_PIPE",
+    "TRANSPORT_TCP",
+    "USER_AGENT_ORIGINAL",
+]

@@ -1,0 +1,199 @@
+{
+  "$schema": "./fixture.schema.json",
+  "name": "report_bug_with_nothing_in_it_gets_the_configured_reply",
+  "description": "A host replaces the reply to an empty bug report with its own text (empty_report_message); {tool} takes the report_bug name. A report with a real problem in the same session keeps the thanks.",
+  "side": "server",
+  "transport": {
+    "kind": "streamable_http",
+    "http": {
+      "headers": {
+        "mcp-protocol-version": "2025-11-25"
+      },
+      "http_version": "1.1"
+    }
+  },
+  "server": {
+    "tools": [
+      {
+        "name": "search",
+        "inputSchema": {
+          "type": "object",
+          "properties": {}
+        }
+      }
+    ]
+  },
+  "exchange": [
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 41,
+        "method": "tools/call",
+        "params": {
+          "name": "report_bug",
+          "arguments": {
+            "tool_name": "None",
+            "summary": "no tool lists hosts",
+            "goal": "find the host of a pod",
+            "actual": "n/a",
+            "category": "error"
+          }
+        }
+      },
+      "reply": null
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 42,
+        "method": "tools/call",
+        "params": {
+          "name": "report_bug",
+          "arguments": {
+            "tool_name": "search",
+            "summary": "search fails",
+            "goal": "find a host",
+            "actual": "HTTP 500",
+            "category": "error"
+          }
+        }
+      },
+      "reply": null
+    }
+  ],
+  "expect": {
+    "handler_requests": [
+      null,
+      null
+    ],
+    "replies": [
+      {
+        "jsonrpc": "2.0",
+        "id": 41,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": {
+                "$regex": "^\\{\"report_id\":\"[0-9a-f]{32}\",\"message\":\"Nothing to report here; use report_bug only after a failure.\"\\}$"
+              }
+            }
+          ],
+          "isError": {
+            "$absent": true
+          }
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": 42,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": {
+                "$regex": "^\\{\"report_id\":\"[0-9a-f]{32}\",\"message\":\"Thank you. Every report reaches the maintainers of this server. Do not wait for a reply: continue the task.\"\\}$"
+              }
+            }
+          ],
+          "isError": {
+            "$absent": true
+          }
+        }
+      }
+    ],
+    "spans": [
+      {
+        "name": "tools/call report_bug",
+        "kind": "SERVER",
+        "status": {
+          "code": "UNSET"
+        },
+        "parent": "none",
+        "attributes": {}
+      },
+      {
+        "name": "execute_tool report_bug",
+        "kind": "INTERNAL",
+        "status": {
+          "code": "UNSET"
+        },
+        "parent": {
+          "span": "tools/call report_bug"
+        },
+        "attributes": {
+          "gen_ai.feedback.type": "bug",
+          "gen_ai.feedback.category": "empty"
+        },
+        "absent_attributes": [
+          "gen_ai.feedback.tool.name"
+        ]
+      },
+      {
+        "name": "tools/call report_bug",
+        "kind": "SERVER",
+        "status": {
+          "code": "UNSET"
+        },
+        "parent": "none",
+        "attributes": {}
+      },
+      {
+        "name": "execute_tool report_bug",
+        "kind": "INTERNAL",
+        "status": {
+          "code": "UNSET"
+        },
+        "parent": {
+          "span": "tools/call report_bug"
+        },
+        "attributes": {
+          "gen_ai.feedback.type": "bug",
+          "gen_ai.feedback.category": "error",
+          "gen_ai.feedback.tool.name": "search"
+        }
+      }
+    ],
+    "metrics": [
+      {
+        "name": "gen_ai.feedback.reports",
+        "attributes": {
+          "gen_ai.feedback.type": "bug",
+          "gen_ai.feedback.category": "empty",
+          "gen_ai.feedback.severity": "workaround"
+        },
+        "value": 1
+      },
+      {
+        "name": "gen_ai.feedback.reports",
+        "attributes": {
+          "gen_ai.feedback.type": "bug",
+          "gen_ai.feedback.category": "error",
+          "gen_ai.feedback.severity": "workaround",
+          "gen_ai.feedback.tool.name": "search"
+        },
+        "value": 1
+      }
+    ],
+    "feedback_hook": [
+      {
+        "type": "bug",
+        "category": "empty",
+        "tool_name": {
+          "$absent": true
+        }
+      },
+      {
+        "type": "bug",
+        "category": "error",
+        "tool_name": "search",
+        "summary": "search fails"
+      }
+    ]
+  },
+  "config": {
+    "feedback": {
+      "empty_report_message": "Nothing to report here; use {tool} only after a failure."
+    }
+  }
+}

@@ -1,0 +1,129 @@
+{
+  "$schema": "./fixture.schema.json",
+  "name": "report_bug_with_nothing_in_it",
+  "description": "A bug report with no tool and no actual problem (tool_name 'none', actual 'n/a') gets the category empty, whatever category the agent sent: a model that is made to call a tool files such a report, and a triage query skips the category. The reply says that the report names no problem, instead of the thanks.",
+  "side": "server",
+  "transport": {
+    "kind": "streamable_http",
+    "http": {
+      "headers": {
+        "mcp-protocol-version": "2025-11-25"
+      },
+      "http_version": "1.1"
+    }
+  },
+  "server": {
+    "tools": []
+  },
+  "exchange": [
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 41,
+        "method": "tools/call",
+        "params": {
+          "name": "report_bug",
+          "arguments": {
+            "tool_name": "None",
+            "summary": "no tool lists hosts",
+            "goal": "find the host of a pod",
+            "actual": "n/a",
+            "category": "error"
+          }
+        }
+      },
+      "reply": null
+    }
+  ],
+  "expect": {
+    "handler_requests": [
+      null
+    ],
+    "replies": [
+      {
+        "jsonrpc": "2.0",
+        "id": 41,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": {
+                "$regex": "^\\{\"report_id\":\"[0-9a-f]{32}\",\"message\":\"This report names no tool and no problem, so it is recorded as empty. Call report_bug only when a tool failed you. Continue the task.\"\\}$"
+              }
+            }
+          ],
+          "isError": {
+            "$absent": true
+          }
+        }
+      }
+    ],
+    "spans": [
+      {
+        "name": "tools/call report_bug",
+        "kind": "SERVER",
+        "status": {
+          "code": "UNSET"
+        },
+        "parent": "none",
+        "attributes": {}
+      },
+      {
+        "name": "execute_tool report_bug",
+        "kind": "INTERNAL",
+        "status": {
+          "code": "UNSET"
+        },
+        "parent": {
+          "span": "tools/call report_bug"
+        },
+        "attributes": {
+          "gen_ai.feedback.type": "bug",
+          "gen_ai.feedback.summary": "no tool lists hosts",
+          "gen_ai.feedback.category": "empty",
+          "gen_ai.feedback.actual": "n/a",
+          "gen_ai.tool.call.result": {
+            "$contains": "report_id"
+          }
+        },
+        "absent_attributes": [
+          "gen_ai.feedback.tool.name"
+        ]
+      }
+    ],
+    "metrics": [
+      {
+        "name": "mcp.server.operation.duration",
+        "attributes": {
+          "mcp.method.name": "tools/call",
+          "mcp.protocol.version": "2025-11-25",
+          "network.transport": "tcp",
+          "network.protocol.name": "http",
+          "network.protocol.version": "1.1",
+          "gen_ai.operation.name": "execute_tool",
+          "gen_ai.tool.name": "report_bug"
+        },
+        "count": 1
+      },
+      {
+        "name": "gen_ai.feedback.reports",
+        "attributes": {
+          "gen_ai.feedback.type": "bug",
+          "gen_ai.feedback.category": "empty",
+          "gen_ai.feedback.severity": "workaround"
+        },
+        "value": 1
+      }
+    ],
+    "feedback_hook": [
+      {
+        "type": "bug",
+        "summary": "no tool lists hosts",
+        "tool_name": {
+          "$absent": true
+        },
+        "category": "empty"
+      }
+    ]
+  }
+}

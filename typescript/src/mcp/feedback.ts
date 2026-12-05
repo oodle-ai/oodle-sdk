@@ -13,7 +13,7 @@ import { charCount, dumps, Redactor, take } from "../core/content.js";
 import type { JsonObject } from "../core/jsonvalue.js";
 import { describeError, Logger } from "../core/logging.js";
 import * as semconv from "../core/semconv.js";
-import { type FeedbackSettings, feedbackToolNames } from "./config.js";
+import { type FeedbackSettings, feedbackToolNames, REPORT_BUG } from "./config.js";
 
 const logger = new Logger("oodle_sdk.mcp.feedback");
 
@@ -26,7 +26,26 @@ export const BUG_CATEGORIES: readonly string[] = [
   "bad_description",
   "slow",
   "other",
+  "empty",
 ];
+// The category the SDK sets when a bug report names no tool and no actual
+// problem: a model that is made to call a tool files such a report, and a
+// dashboard or a triage query skips the category.
+export const CATEGORY_EMPTY = "empty";
+// The categories an agent may send. `empty` is the SDK's own verdict, so an
+// agent that sends it for a real problem gets the default.
+export const AGENT_BUG_CATEGORIES: readonly string[] = BUG_CATEGORIES.filter(
+  (c) => c !== CATEGORY_EMPTY,
+);
+const NONE_LIKE: ReadonlySet<string> = new Set([
+  "",
+  "none",
+  "n/a",
+  "na",
+  "null",
+  "nil",
+  "-",
+]);
 export const FEATURE_KINDS: readonly string[] = [
   "new_tool",
   "tool_change",
@@ -64,6 +83,11 @@ export const REPLY_MESSAGE =
   "Thank you. Every report reaches {team}. Do not wait for a reply: continue the task.";
 export const BUG_HINT =
   "If this error seems like a bug or blocks your progress, report it with {tool}.";
+// The reply to a bug report with the category `empty`: the generic thanks
+// would confirm a model that files reports without a problem in them.
+export const EMPTY_REPORT_MESSAGE =
+  "This report names no tool and no problem, so it is recorded as empty. " +
+  "Call {tool} only when a tool failed you. Continue the task.";
 
 export const REPORT_BUG_SCHEMA: Readonly<JsonObject> = {
   type: "object",
@@ -334,6 +358,16 @@ export class FeedbackReport {
 }
 
 /** The only refusal: required fields are missing. */
+/**
+ * The `tools/call` result of a feedback call: the report id and a message as
+ * one text item, or a refusal with `isError`. The shape is a `CallToolResult`
+ * of the MCP libraries, so a wrapper tool returns it as it is.
+ */
+export type FeedbackResult = {
+  content: { type: "text"; text: string }[];
+  isError?: boolean;
+};
+
 export class Refusal {
   constructor(readonly text: string) {}
 }
@@ -342,6 +376,11 @@ function oneOf(value: unknown, allowed: readonly string[], fallback: string): st
   let text = typeof value === "string" ? value : value != null ? dumps(value) : "";
   text = text.trim().toLowerCase();
   return allowed.includes(text) ? text : fallback;
+}
+
+/** Empty, or a word an agent writes for "no value" (none, n/a, null, -). */
+function noneLike(value: unknown): boolean {
+  return NONE_LIKE.has(textOf(value).trim().toLowerCase());
 }
 
 function textOf(value: unknown): string {
@@ -474,12 +513,31 @@ export class Feedback {
   build(
     tool: string,
     args: Readonly<JsonObject>,
-    options: { client: string | undefined; traceId: string; domain: Attributes },
+    options: {
+      client: string | undefined;
+      traceId: string;
+      domain: Attributes;
+      /** The names the server registered: a none-like tool name stays when it is one. */
+      knownTools?: ReadonlySet<string> | undefined;
+    },
   ): FeedbackReport | Refusal {
     const isBug = tool === this.reportBug;
     const schema = isBug ? REPORT_BUG_SCHEMA : REQUEST_FEATURE_SCHEMA;
     const required = schema.required as readonly string[];
-    const missing = required.filter((key) => textOf(args[key]).trim() === "");
+    // "none" is what the schema offers an agent that reports no tool; as a
+    // tool name it, or any other none-like text, would mislead a dashboard,
+    // unless the server did register a tool by that name.
+    const toolText = textOf(args.tool_name).trim();
+    const noTool = noneLike(toolText) && !(options.knownTools?.has(toolText) ?? false);
+    // A bug report that says "no tool" and names no actual problem is the
+    // shape a model that is made to call a tool files. It is kept as a report
+    // with the category `empty`, not refused: an `actual` that is empty or
+    // none-like is then not a missing field. A report without any `tool_name`
+    // is still refused for that field.
+    const emptyReport = isBug && toolText !== "" && noTool && noneLike(args.actual);
+    const missing = required.filter(
+      (key) => textOf(args[key]).trim() === "" && !(emptyReport && key === "actual"),
+    );
     if (missing.length > 0) {
       return new Refusal(`Missing required arguments: ${missing.join(", ")}`);
     }
@@ -490,9 +548,12 @@ export class Feedback {
       kind = semconv.FEEDBACK_TYPE_BUG;
       category = oneOf(
         "category" in args ? args.category : "error",
-        BUG_CATEGORIES,
+        AGENT_BUG_CATEGORIES,
         DEFAULT_CATEGORY,
       );
+      if (emptyReport) {
+        category = CATEGORY_EMPTY;
+      }
       fields = BUG_FIELDS;
     } else {
       kind = semconv.FEEDBACK_TYPE_FEATURE_REQUEST;
@@ -507,10 +568,7 @@ export class Feedback {
     for (const key of fields) {
       values[key] = textOf(args[key]);
     }
-    // "none" is what the schema offers an agent that reports no tool; as a
-    // tool name it would mislead a dashboard.
-    const toolName = (values.tool_name ?? "").trim().toLowerCase();
-    if (toolName === "" || toolName === "none") {
+    if (noTool && values.tool_name !== undefined) {
       values.tool_name = "";
     }
     if (values.arguments) {
@@ -547,12 +605,24 @@ export class Feedback {
     return dumps(this.redactor.redact(parsed));
   }
 
-  reply(report: FeedbackReport): JsonObject {
-    const body = {
-      report_id: report.id,
-      message: fill(REPLY_MESSAGE, "team", this.config.team),
+  /**
+   * The `tools/call` result of an accepted report. A bug report with the
+   * category `empty` gets the empty-report message instead of the thanks,
+   * on every path that records a report.
+   */
+  reply(report: FeedbackReport): FeedbackResult {
+    const template =
+      report.category === CATEGORY_EMPTY
+        ? (this.config.emptyReportMessage ?? EMPTY_REPORT_MESSAGE)
+        : REPLY_MESSAGE;
+    const message = fill(
+      fill(template, "team", this.config.team),
+      "tool",
+      this.reportBug ?? REPORT_BUG,
+    );
+    return {
+      content: [{ type: "text", text: dumps({ report_id: report.id, message }) }],
     };
-    return { content: [{ type: "text", text: dumps(body) }] };
   }
 
   /** Send the report to the log and the hook. */

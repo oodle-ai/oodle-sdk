@@ -68,6 +68,10 @@ agent observability comes later as a sibling module in the same packages.
   larger in the benchmark, and the OpenTelemetry calls themselves
   (`start_span`, `extract`, `inject`, `end`, the histogram records) are a
   floor no adapter change moves.
+- `oodle_sdk/_core/semconv.py` ends with an `__all__` that lists every
+  constant, and `oodle_sdk/semconv.py` re-exports that list for hosts. A new
+  name goes into both the module and the list; a test fails when one is
+  missing.
 - JSON values are `Any`; read them through `oodle_sdk/_core/jsonvalue.py`
   (`as_object`, `as_list`, `as_str`) so pyright strict stays clean. mypy's
   redundant-cast warning is off for that reason.

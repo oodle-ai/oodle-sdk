@@ -90,6 +90,7 @@
                 "request_feature": { "oneOf": [{ "type": "boolean" }, { "type": "string" }] },
                 "bug_hint": { "type": "boolean" },
                 "team": { "type": "string" },
+                "empty_report_message": { "type": "string", "description": "Replaces the reply to a bug report with the category empty." },
                 "log_reports": { "type": "boolean" }
               }
             }

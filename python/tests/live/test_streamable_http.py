@@ -42,12 +42,13 @@ def _httpx() -> Any:
     return httpx
 
 
-def _asgi_app(server: Any) -> Any:
+def _asgi_app(server: Any, *, stateless: bool = False) -> Any:
     """The library's streamable HTTP app, with JSON replies so a buffered
     ASGI transport sees whole responses."""
     if mcp_major() == 2:
-        return server.streamable_http_app(json_response=True)
+        return server.streamable_http_app(json_response=True, stateless_http=stateless)
     server.settings.json_response = True
+    server.settings.stateless_http = stateless
     return server.streamable_http_app()
 
 
@@ -102,7 +103,11 @@ class RawClient:
 
 @asynccontextmanager
 async def _session(
-    telemetry: Telemetry, wrap_app: Any = None, **config: Any
+    telemetry: Telemetry,
+    wrap_app: Any = None,
+    *,
+    stateless: bool = False,
+    **config: Any,
 ) -> AsyncIterator[tuple[RawClient, Any]]:
     httpx = _httpx()
     server = lib.make_server("http-live", telemetry.tracer_provider)
@@ -112,7 +117,7 @@ async def _session(
         meter_provider=telemetry.meter_provider,
         **config,
     )
-    app = _asgi_app(server)
+    app = _asgi_app(server, stateless=stateless)
     if wrap_app is not None:
         app = wrap_app(app)
     tracer = telemetry.tracer_provider.get_tracer("test.startup")
@@ -219,9 +224,10 @@ def _tenant_middleware(app: Any) -> Any:
 async def test_provider_reads_each_request_from_its_headers(
     telemetry: Telemetry,
 ) -> None:
-    """On a stateful session the provider runs in the session task, so a
-    context variable that per-request middleware set is not reliable there;
-    the request's own headers are. The test documents the supported path."""
+    """On a stateful session the task that runs the provider differs between
+    library generations, so a context variable that per-request middleware
+    set is not reliable there; the request's own headers are. The test
+    documents the supported path and records what each generation does."""
     seen_vars: list[str | None] = []
 
     def provider(request: Any) -> dict[str, Any]:
@@ -243,7 +249,42 @@ async def test_provider_reads_each_request_from_its_headers(
     spans = telemetry.spans_named("tools/call add")
     tenants = sorted(str(dict(s.attributes or {})["example.tenant"]) for s in spans)
     assert tenants == ["acme", "globex"], tenants
-    assert len(seen_vars) == 2
+    if mcp_major() == 1:
+        # The session task was started by the initialize request, which
+        # carried no tenant: the tool call's own variable is not seen.
+        assert seen_vars == [None, None], seen_vars
+    else:
+        # mcp 2.x runs each message in the task of its own request.
+        assert seen_vars == ["acme", "globex"], seen_vars
+
+
+async def test_provider_reads_a_context_variable_on_a_stateless_server(
+    telemetry: Telemetry,
+) -> None:
+    """On a stateless server each message runs in the task of its own HTTP
+    request, so a context variable that per-request middleware set reaches
+    the provider: the path the contract allows there."""
+
+    def provider(request: Any) -> dict[str, Any]:
+        if request.method != "tools/call":
+            return {}
+        return {"example.tenant": _tenant_var.get() or "none"}
+
+    async with _session(
+        telemetry,
+        wrap_app=_tenant_middleware,
+        stateless=True,
+        attributes_provider=provider,
+    ) as (client, _server):
+        for tenant in ("acme", "globex"):
+            await client.post(
+                "tools/call",
+                {"name": "add", "arguments": {"a": 1, "b": 1}},
+                **{"x-tenant": tenant},
+            )
+    spans = telemetry.spans_named("tools/call add")
+    tenants = sorted(str(dict(s.attributes or {})["example.tenant"]) for s in spans)
+    assert tenants == ["acme", "globex"], tenants
 
 
 async def test_session_duration_is_recorded_when_the_session_ends(

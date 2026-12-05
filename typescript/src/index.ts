@@ -7,4 +7,5 @@
  */
 
 export { type LogRecord, type LogSink, setLogSink } from "./core/logging.js";
+export * as semconv from "./core/semconv.js";
 export { VERSION } from "./version.js";

@@ -119,7 +119,7 @@ deployment. No environment variable turns a feature on.
 | `trace_notifications` | `False` | | Also open a span for each JSON-RPC notification. |
 | `augment_instructions` | `True` | | Add a short text to the server instructions that asks the agent to send an intent and to report problems. |
 | `intent` | `True` | `OODLE_MCP_INTENT` | The intent argument. `IntentConfig(property="intent", description=..., exclude_tools=frozenset(), recover_from_json_args=())` for the details. The environment can only turn it off, also against code. |
-| `feedback` | `True` | `OODLE_MCP_FEEDBACK` | The feedback tools. `FeedbackConfig(report_bug="report_bug", request_feature="request_feature", team=..., report_bug_description=None, request_feature_description=None, bug_hint=True, log_reports=True, on_feedback=None, should_hint=None)` for the details; `report_bug=None` turns one tool off, a `*_description` replaces the tool's description. The environment can only turn it off, also against code. |
+| `feedback` | `True` | `OODLE_MCP_FEEDBACK` | The feedback tools. `FeedbackConfig(report_bug="report_bug", request_feature="request_feature", team=..., report_bug_description=None, request_feature_description=None, empty_report_message=None, bug_hint=True, log_reports=True, on_feedback=None, should_hint=None)` for the details; `report_bug=None` turns one tool off, a `*_description` replaces the tool's description, `empty_report_message` replaces the reply to a bug report that names no tool and no problem (`{tool}` takes the report_bug name). The environment can only turn it off, also against code. |
 | `attributes` | `{}` | | Domain attributes added to every span the SDK opens: values that do not change in a process (deployment, region). |
 | `attributes_provider` | `None` | | `provider(request: ProviderRequest) -> Mapping`, called once per MCP message before the span starts, in that message's context. `request` gives `method`, `tool_name`, `prompt_name`, `params` (intent removed), `meta`, `client_name`, `client_version`, `session_id` and `headers`. An exception or a bad value never fails the call. |
 | `baggage_attributes` | `()` | | Baggage keys copied from the incoming context onto the span. |
@@ -141,14 +141,68 @@ A domain key never replaces an attribute the SDK set. Domain attributes go
 on the server and client spans, the `execute_tool` helper span, the feedback
 span and event, and reach `on_feedback(report)` as `report.attributes`.
 
+## Hosts that run tools behind a wrapper
+
+A host whose agent reaches the real tools through one wrapper tool (a
+`call_tool` dispatcher, a code runner) gets one request span named after the
+wrapper. The core the `instrument` call returns gives it the rest:
+
+```python
+from typing import Any
+
+# On mcp 1.x: from mcp.server.fastmcp.exceptions import ToolError
+from mcp.server.mcpserver.exceptions import ToolError
+from mcp.types import TextContent
+
+core = instrument(mcp, feedback=FeedbackConfig(team="the weather team"))
+
+
+@mcp.tool()
+def call_tool(tool: str, args: dict) -> Any:
+    # An intent the agent put inside the nested arguments.
+    intent = core.intent.take(tool, args)
+    if intent:
+        core.set_intent(intent)
+    # A feedback tool reached through the wrapper: the same span, counter,
+    # log line and hook as a direct call. The wrapper maps the SDK's reply to
+    # its own return type: the content items pass through, and a refusal
+    # becomes the library's tool error, so the agent sees isError either way.
+    if tool in core.feedback.tool_names():
+        result = core.record_feedback(tool, args)
+        if result.get("isError"):
+            raise ToolError(result["content"][0]["text"])
+        return [TextContent(**item) for item in result["content"]]
+    with core.tool_span(tool, args) as run:  # one execute_tool span per real tool
+        try:
+            result = run_tool(tool, args)
+        except ToolFailed as exc:
+            run.set_error(type(exc).__name__, str(exc))
+            return {"error": str(exc)}
+        run.set_result(result)
+        return result
+```
+
+`oodle_sdk.semconv` names every attribute, event and metric the SDK records
+(`GEN_AI_TOOL_CALL_INTENT`, `ERROR_TYPE`, `TOOL_ERROR`,
+`EVENT_GEN_AI_FEEDBACK`, ...), so a host that reads or writes them imports
+them from one place.
+
+A host with several servers in one process instruments each one. A server
+whose listing must stay exactly as it is (a code runner whose scripts reach
+the feedback tools through another server) gets `feedback=False`; a server
+whose own instructions already ask for an intent and for reports gets
+`augment_instructions=False`. With intent on, every listed tool without the
+property gains it, about 60 characters per tool; a host with a token budget
+names the tools that keep their schema in
+`IntentConfig(exclude_tools={"ping", "health"})`.
+
 ## Attributes
 
 The contract is
 [`spec/mcp/attributes.md`](https://github.com/oodle-ai/oodle-sdk/blob/main/spec/mcp/attributes.md).
 **Proposed** names have no convention yet
 ([draft proposal](https://github.com/oodle-ai/oodle-sdk/blob/main/spec/upstream/semconv-proposal.md));
-they all live in `oodle_sdk._core.semconv`, so an upstream rename is one
-change.
+they are all in `oodle_sdk.semconv`, so an upstream rename is one change.
 
 | Attribute | On | Source |
 | --- | --- | --- |
