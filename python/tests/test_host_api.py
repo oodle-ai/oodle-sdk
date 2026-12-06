@@ -202,12 +202,21 @@ def test_an_empty_bug_report_is_accepted_not_refused() -> None:
     assert h.report().actual == ""
 
 
-@pytest.mark.parametrize("actual", ["placeholder", "noop", "tbd", "Not applicable"])
+@pytest.mark.parametrize("actual", ["placeholder", "noop", "tbd", "ECONNREFUSED"])
 def test_a_one_word_actual_with_no_tool_is_empty(actual: str) -> None:
     h = Harness()
     h.core.record_feedback(
         "report_bug",
         {"tool_name": "none", "summary": "nothing", "goal": "g", "actual": actual},
+    )
+    assert h.report().category == "empty"
+
+
+def test_not_applicable_is_none_like() -> None:
+    h = Harness()
+    h.core.record_feedback(
+        "report_bug",
+        {"tool_name": "none", "summary": "s", "goal": "g", "actual": "Not applicable"},
     )
     assert h.report().category == "empty"
 

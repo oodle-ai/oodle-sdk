@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import uuid
 from collections.abc import Container, Mapping
 from dataclasses import dataclass, field
@@ -305,6 +306,13 @@ def _none_like(value: Any) -> bool:
     return _text(value).strip().lower() in _NONE_LIKE
 
 
+# The Unicode White_Space characters, named as one class so that both
+# languages split a word at the same characters.
+_WHITE_SPACE: Final = re.compile(
+    r"[\t\n\v\f\r \u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]"
+)
+
+
 def _names_no_problem(value: Any) -> bool:
     """An ``actual`` that describes nothing: none-like, or one word.
 
@@ -312,7 +320,7 @@ def _names_no_problem(value: Any) -> bool:
     (a placeholder, a stand-in word); a problem it saw takes a sentence.
     """
     text = _text(value).strip()
-    return text.lower() in _NONE_LIKE or len(text.split()) == 1
+    return text.lower() in _NONE_LIKE or _WHITE_SPACE.search(text) is None
 
 
 def _text(value: Any) -> str:

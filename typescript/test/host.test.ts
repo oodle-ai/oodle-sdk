@@ -230,7 +230,7 @@ test("an empty bug report is accepted, not refused", () => {
   expect(h.report().actual).toBe("");
 });
 
-test.each(["placeholder", "noop", "tbd", "Not applicable"])(
+test.each(["placeholder", "noop", "tbd", "ECONNREFUSED"])(
   "a one-word actual with no tool is empty: %s",
   (actual) => {
     const h = new Harness();
@@ -243,6 +243,17 @@ test.each(["placeholder", "noop", "tbd", "Not applicable"])(
     expect(h.report().category).toBe("empty");
   },
 );
+
+test("not applicable is none-like", () => {
+  const h = new Harness();
+  h.core.recordFeedback("report_bug", {
+    tool_name: "none",
+    summary: "s",
+    goal: "g",
+    actual: "Not applicable",
+  });
+  expect(h.report().category).toBe("empty");
+});
 
 test("a sentence in actual with no tool is a real report", () => {
   const h = new Harness();

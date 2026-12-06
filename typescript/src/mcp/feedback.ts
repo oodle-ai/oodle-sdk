@@ -389,9 +389,14 @@ function noneLike(value: unknown): boolean {
  * is made to call a tool fills the field with one token (a placeholder, a
  * stand-in word); a problem it saw takes a sentence.
  */
+// The Unicode White_Space characters, named as one class so that both
+// languages split a word at the same characters.
+const WHITE_SPACE =
+  /[\t\n\v\f\r \u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]/;
+
 function namesNoProblem(value: unknown): boolean {
   const text = textOf(value).trim();
-  return NONE_LIKE.has(text.toLowerCase()) || text.split(/\s+/).length === 1;
+  return NONE_LIKE.has(text.toLowerCase()) || !WHITE_SPACE.test(text);
 }
 
 function textOf(value: unknown): string {
