@@ -37,7 +37,9 @@ BUG_CATEGORIES: Final = (
 # problem: a model that is made to call a tool files such a report, and a
 # dashboard or a triage query skips the category.
 CATEGORY_EMPTY: Final = "empty"
-_NONE_LIKE: Final = frozenset({"", "none", "n/a", "na", "null", "nil", "-"})
+_NONE_LIKE: Final = frozenset(
+    {"", "none", "n/a", "na", "not applicable", "null", "nil", "-"}
+)
 # The categories an agent may send. ``empty`` is the SDK's own verdict, so an
 # agent that sends it for a real problem gets the default.
 AGENT_BUG_CATEGORIES: Final = tuple(c for c in BUG_CATEGORIES if c != CATEGORY_EMPTY)
@@ -303,6 +305,16 @@ def _none_like(value: Any) -> bool:
     return _text(value).strip().lower() in _NONE_LIKE
 
 
+def _names_no_problem(value: Any) -> bool:
+    """An ``actual`` that describes nothing: none-like, or one word.
+
+    An agent that is made to call a tool fills the field with one token
+    (a placeholder, a stand-in word); a problem it saw takes a sentence.
+    """
+    text = _text(value).strip()
+    return text.lower() in _NONE_LIKE or len(text.split()) == 1
+
+
 def _text(value: Any) -> str:
     if value is None:
         return ""
@@ -435,13 +447,13 @@ class Feedback:
         # A bug report that says "no tool" and names no actual problem is the
         # shape a model that is made to call a tool files. It is kept as a
         # report with the category ``empty``, not refused: an ``actual`` that
-        # is empty or none-like is then not a missing field. A report without
-        # any ``tool_name`` is still refused for that field.
+        # is empty, none-like or one word is then not a missing field. A
+        # report without any ``tool_name`` is still refused for that field.
         empty_report = (
             is_bug
             and tool_text != ""
             and no_tool
-            and _none_like(arguments.get("actual"))
+            and _names_no_problem(arguments.get("actual"))
         )
         missing = [
             key

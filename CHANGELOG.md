@@ -6,6 +6,13 @@ own version; a line names the package it affects.
 
 ## Unreleased
 
+### Changed
+
+- python, typescript: a bug report that names no tool gets the category
+  `empty` also when `actual` is one word (a placeholder, a stand-in word),
+  not only when it is none-like; `not applicable` is none-like. A named
+  tool, or a sentence in `actual`, keeps the agent's category.
+
 ### Added
 
 - spec: the language-neutral MCP contract: `spec/mcp/attributes.md` (every

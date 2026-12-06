@@ -42,6 +42,7 @@ const NONE_LIKE: ReadonlySet<string> = new Set([
   "none",
   "n/a",
   "na",
+  "not applicable",
   "null",
   "nil",
   "-",
@@ -383,6 +384,16 @@ function noneLike(value: unknown): boolean {
   return NONE_LIKE.has(textOf(value).trim().toLowerCase());
 }
 
+/**
+ * An `actual` that describes nothing: none-like, or one word. An agent that
+ * is made to call a tool fills the field with one token (a placeholder, a
+ * stand-in word); a problem it saw takes a sentence.
+ */
+function namesNoProblem(value: unknown): boolean {
+  const text = textOf(value).trim();
+  return NONE_LIKE.has(text.toLowerCase()) || text.split(/\s+/).length === 1;
+}
+
 function textOf(value: unknown): string {
   if (value === null || value === undefined) {
     return "";
@@ -531,10 +542,10 @@ export class Feedback {
     const noTool = noneLike(toolText) && !(options.knownTools?.has(toolText) ?? false);
     // A bug report that says "no tool" and names no actual problem is the
     // shape a model that is made to call a tool files. It is kept as a report
-    // with the category `empty`, not refused: an `actual` that is empty or
-    // none-like is then not a missing field. A report without any `tool_name`
-    // is still refused for that field.
-    const emptyReport = isBug && toolText !== "" && noTool && noneLike(args.actual);
+    // with the category `empty`, not refused: an `actual` that is empty,
+    // none-like or one word is then not a missing field. A report without
+    // any `tool_name` is still refused for that field.
+    const emptyReport = isBug && toolText !== "" && noTool && namesNoProblem(args.actual);
     const missing = required.filter(
       (key) => textOf(args[key]).trim() === "" && !(emptyReport && key === "actual"),
     );

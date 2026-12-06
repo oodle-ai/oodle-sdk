@@ -230,6 +230,38 @@ test("an empty bug report is accepted, not refused", () => {
   expect(h.report().actual).toBe("");
 });
 
+test.each(["placeholder", "noop", "tbd", "Not applicable"])(
+  "a one-word actual with no tool is empty: %s",
+  (actual) => {
+    const h = new Harness();
+    h.core.recordFeedback("report_bug", {
+      tool_name: "none",
+      summary: "nothing",
+      goal: "g",
+      actual,
+    });
+    expect(h.report().category).toBe("empty");
+  },
+);
+
+test("a sentence in actual with no tool is a real report", () => {
+  const h = new Harness();
+  h.core.recordFeedback("report_bug", {
+    tool_name: "none",
+    summary: "no tool lists hosts",
+    goal: "g",
+    actual: "no tool could list the hosts",
+  });
+  expect(h.report().category).toBe("error");
+});
+
+test("a one-word actual with a named tool is a real report", () => {
+  const h = new Harness({ tools: ["add"] });
+  h.core.recordFeedback("report_bug", { ...REPORT, actual: "timeout" });
+  expect(h.report().category).toBe("error");
+  expect(h.report().toolName).toBe("add");
+});
+
 test("an empty bug report gets the empty reply", () => {
   const h = new Harness();
   const result = h.core.recordFeedback("report_bug", {
@@ -268,7 +300,11 @@ test("an agent cannot set the empty category on a real problem", () => {
 
 test("an unregistered none-like tool name means no tool", () => {
   const h = new Harness({ tools: ["add"] });
-  h.core.recordFeedback("report_bug", { ...REPORT, tool_name: "n/a" });
+  h.core.recordFeedback("report_bug", {
+    ...REPORT,
+    tool_name: "n/a",
+    actual: "the sum was wrong",
+  });
   expect(h.report().toolName).toBe("");
   expect(h.report().category).toBe("error");
 });
