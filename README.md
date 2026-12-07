@@ -14,7 +14,7 @@ backend can receive it. A module for agent observability will follow.
 | Python | PyPI [`oodle-sdk`](python/) | `oodle_sdk.mcp` | `mcp` 1.21.1 and later, `mcp` 2.x, `fastmcp` 2.x and 4.x |
 | TypeScript | npm [`@oodle-ai/sdk`](typescript/) | `@oodle-ai/sdk/mcp` | `@modelcontextprotocol/sdk` 1.13 and later, `@modelcontextprotocol/server` and `client` 2.x |
 
-> **Status:** Python 0.1.0 is the first release. The API can still change
+> **Status:** Python 0.1.1 is the current release. The API can still change
 > before 1.0; the [CHANGELOG](CHANGELOG.md) lists every change. The first
 > TypeScript release is in preparation: until it is on npm, build the package
 > from this repository (see the *Develop* section of its README).
