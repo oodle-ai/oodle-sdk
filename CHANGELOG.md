@@ -6,6 +6,14 @@ own version; a line names the package it affects.
 
 ## Unreleased
 
+### Changed
+
+- python: a bug report that names no tool gets the category `empty` also
+  when `actual` is one word (a placeholder, a stand-in word), not only when
+  it is none-like; `not applicable` is none-like. A named tool, or a
+  sentence in `actual`, keeps the agent's category. (The TypeScript package
+  has the rule in its first release; see the `empty` line under Added.)
+
 ### Added
 
 - spec: the language-neutral MCP contract: `spec/mcp/attributes.md` (every
@@ -15,8 +23,9 @@ own version; a line names the package it affects.
   `spec/fixtures/`.
 - spec: `absent_metrics` in the fixture format names instruments that must
   record no point after an exchange; `notification_opens_no_span` uses it.
-- spec: a bug report that names no tool and no actual problem gets the
-  category `empty` (a model made to call a tool files such a report) and is
+- spec: a bug report that names no tool and no actual problem (`actual`
+  empty, none-like or one word) gets the category `empty` (a model made to
+  call a tool files such a report) and is
   accepted with an empty `actual` instead of refused and answered with a
   message that says the report names no problem (the `empty_report_message`
   option replaces the text); an agent cannot set `empty` itself, and a none-like tool name stays when the server registered

@@ -202,6 +202,46 @@ def test_an_empty_bug_report_is_accepted_not_refused() -> None:
     assert h.report().actual == ""
 
 
+@pytest.mark.parametrize("actual", ["placeholder", "noop", "tbd", "ECONNREFUSED"])
+def test_a_one_word_actual_with_no_tool_is_empty(actual: str) -> None:
+    h = Harness()
+    h.core.record_feedback(
+        "report_bug",
+        {"tool_name": "none", "summary": "nothing", "goal": "g", "actual": actual},
+    )
+    assert h.report().category == "empty"
+
+
+def test_not_applicable_is_none_like() -> None:
+    h = Harness()
+    h.core.record_feedback(
+        "report_bug",
+        {"tool_name": "none", "summary": "s", "goal": "g", "actual": "Not applicable"},
+    )
+    assert h.report().category == "empty"
+
+
+def test_a_sentence_in_actual_with_no_tool_is_a_real_report() -> None:
+    h = Harness()
+    h.core.record_feedback(
+        "report_bug",
+        {
+            "tool_name": "none",
+            "summary": "no tool lists hosts",
+            "goal": "g",
+            "actual": "no tool could list the hosts",
+        },
+    )
+    assert h.report().category == "error"
+
+
+def test_a_one_word_actual_with_a_named_tool_is_a_real_report() -> None:
+    h = Harness(tools=["add"])
+    h.core.record_feedback("report_bug", {**REPORT, "actual": "timeout"})
+    assert h.report().category == "error"
+    assert h.report().tool_name == "add"
+
+
 def test_an_empty_bug_report_gets_the_empty_reply() -> None:
     h = Harness()
     result = h.core.record_feedback(
@@ -236,7 +276,9 @@ def test_an_agent_cannot_set_the_empty_category_on_a_real_problem() -> None:
 
 def test_an_unregistered_none_like_tool_name_means_no_tool() -> None:
     h = Harness(tools=["add"])
-    h.core.record_feedback("report_bug", {**REPORT, "tool_name": "n/a"})
+    h.core.record_feedback(
+        "report_bug", {**REPORT, "tool_name": "n/a", "actual": "the sum was wrong"}
+    )
     assert h.report().tool_name == ""
     assert h.report().category == "error"
 

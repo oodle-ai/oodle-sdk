@@ -1,0 +1,348 @@
+{
+  "$schema": "./fixture.schema.json",
+  "name": "report_bug_one_word_actual_is_empty",
+  "description": "With no tool named, a one-word actual ('placeholder') and the none-like 'not applicable' give the category empty; a sentence in actual keeps the agent's category, and so does a one-word actual with a named tool.",
+  "side": "server",
+  "transport": {
+    "kind": "streamable_http",
+    "http": {
+      "headers": {
+        "mcp-protocol-version": "2025-11-25"
+      },
+      "http_version": "1.1"
+    }
+  },
+  "server": {
+    "tools": [
+      {
+        "name": "search",
+        "inputSchema": {
+          "type": "object",
+          "properties": {}
+        }
+      }
+    ]
+  },
+  "exchange": [
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 41,
+        "method": "tools/call",
+        "params": {
+          "name": "report_bug",
+          "arguments": {
+            "tool_name": "none",
+            "summary": "nothing happened",
+            "goal": "finish the task",
+            "actual": "placeholder",
+            "category": "error"
+          }
+        }
+      },
+      "reply": null
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 42,
+        "method": "tools/call",
+        "params": {
+          "name": "report_bug",
+          "arguments": {
+            "tool_name": "none",
+            "summary": "nothing happened",
+            "goal": "finish the task",
+            "actual": "Not applicable",
+            "category": "error"
+          }
+        }
+      },
+      "reply": null
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 43,
+        "method": "tools/call",
+        "params": {
+          "name": "report_bug",
+          "arguments": {
+            "tool_name": "none",
+            "summary": "no tool lists hosts",
+            "goal": "find the host of a pod",
+            "actual": "no tool could list the hosts",
+            "category": "error"
+          }
+        }
+      },
+      "reply": null
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 44,
+        "method": "tools/call",
+        "params": {
+          "name": "report_bug",
+          "arguments": {
+            "tool_name": "search",
+            "summary": "search fails",
+            "goal": "find a host",
+            "actual": "timeout",
+            "category": "slow"
+          }
+        }
+      },
+      "reply": null
+    }
+  ],
+  "expect": {
+    "handler_requests": [
+      null,
+      null,
+      null,
+      null
+    ],
+    "replies": [
+      {
+        "jsonrpc": "2.0",
+        "id": 41,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": {
+                "$regex": "^\\{\"report_id\":\"[0-9a-f]{32}\",\"message\":\"This report names no tool and no problem, so it is recorded as empty. Call report_bug only when a tool failed you. Continue the task.\"\\}$"
+              }
+            }
+          ],
+          "isError": {
+            "$absent": true
+          }
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": 42,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": {
+                "$regex": "^\\{\"report_id\":\"[0-9a-f]{32}\",\"message\":\"This report names no tool and no problem, so it is recorded as empty. Call report_bug only when a tool failed you. Continue the task.\"\\}$"
+              }
+            }
+          ],
+          "isError": {
+            "$absent": true
+          }
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": 43,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": {
+                "$regex": "^\\{\"report_id\":\"[0-9a-f]{32}\",\"message\":\"Thank you. Every report reaches the maintainers of this server. Do not wait for a reply: continue the task.\"\\}$"
+              }
+            }
+          ],
+          "isError": {
+            "$absent": true
+          }
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": 44,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": {
+                "$regex": "^\\{\"report_id\":\"[0-9a-f]{32}\",\"message\":\"Thank you. Every report reaches the maintainers of this server. Do not wait for a reply: continue the task.\"\\}$"
+              }
+            }
+          ],
+          "isError": {
+            "$absent": true
+          }
+        }
+      }
+    ],
+    "spans": [
+      {
+        "name": "tools/call report_bug",
+        "kind": "SERVER",
+        "status": {
+          "code": "UNSET"
+        },
+        "parent": "none",
+        "attributes": {}
+      },
+      {
+        "name": "execute_tool report_bug",
+        "kind": "INTERNAL",
+        "status": {
+          "code": "UNSET"
+        },
+        "parent": {
+          "span": "tools/call report_bug"
+        },
+        "attributes": {
+          "gen_ai.feedback.type": "bug",
+          "gen_ai.feedback.category": "empty",
+          "gen_ai.feedback.actual": "placeholder"
+        },
+        "absent_attributes": [
+          "gen_ai.feedback.tool.name"
+        ]
+      },
+      {
+        "name": "tools/call report_bug",
+        "kind": "SERVER",
+        "status": {
+          "code": "UNSET"
+        },
+        "parent": "none",
+        "attributes": {}
+      },
+      {
+        "name": "execute_tool report_bug",
+        "kind": "INTERNAL",
+        "status": {
+          "code": "UNSET"
+        },
+        "parent": {
+          "span": "tools/call report_bug"
+        },
+        "attributes": {
+          "gen_ai.feedback.type": "bug",
+          "gen_ai.feedback.category": "empty",
+          "gen_ai.feedback.actual": "Not applicable"
+        },
+        "absent_attributes": [
+          "gen_ai.feedback.tool.name"
+        ]
+      },
+      {
+        "name": "tools/call report_bug",
+        "kind": "SERVER",
+        "status": {
+          "code": "UNSET"
+        },
+        "parent": "none",
+        "attributes": {}
+      },
+      {
+        "name": "execute_tool report_bug",
+        "kind": "INTERNAL",
+        "status": {
+          "code": "UNSET"
+        },
+        "parent": {
+          "span": "tools/call report_bug"
+        },
+        "attributes": {
+          "gen_ai.feedback.type": "bug",
+          "gen_ai.feedback.category": "error",
+          "gen_ai.feedback.actual": "no tool could list the hosts"
+        },
+        "absent_attributes": [
+          "gen_ai.feedback.tool.name"
+        ]
+      },
+      {
+        "name": "tools/call report_bug",
+        "kind": "SERVER",
+        "status": {
+          "code": "UNSET"
+        },
+        "parent": "none",
+        "attributes": {}
+      },
+      {
+        "name": "execute_tool report_bug",
+        "kind": "INTERNAL",
+        "status": {
+          "code": "UNSET"
+        },
+        "parent": {
+          "span": "tools/call report_bug"
+        },
+        "attributes": {
+          "gen_ai.feedback.type": "bug",
+          "gen_ai.feedback.category": "slow",
+          "gen_ai.feedback.actual": "timeout",
+          "gen_ai.feedback.tool.name": "search"
+        }
+      }
+    ],
+    "metrics": [
+      {
+        "name": "gen_ai.feedback.reports",
+        "attributes": {
+          "gen_ai.feedback.type": "bug",
+          "gen_ai.feedback.category": "empty",
+          "gen_ai.feedback.severity": "workaround"
+        },
+        "value": 2
+      },
+      {
+        "name": "gen_ai.feedback.reports",
+        "attributes": {
+          "gen_ai.feedback.type": "bug",
+          "gen_ai.feedback.category": "error",
+          "gen_ai.feedback.severity": "workaround"
+        },
+        "value": 1
+      },
+      {
+        "name": "gen_ai.feedback.reports",
+        "attributes": {
+          "gen_ai.feedback.type": "bug",
+          "gen_ai.feedback.category": "slow",
+          "gen_ai.feedback.severity": "workaround",
+          "gen_ai.feedback.tool.name": "search"
+        },
+        "value": 1
+      }
+    ],
+    "feedback_hook": [
+      {
+        "type": "bug",
+        "category": "empty",
+        "actual": "placeholder",
+        "tool_name": {
+          "$absent": true
+        }
+      },
+      {
+        "type": "bug",
+        "category": "empty",
+        "actual": "Not applicable",
+        "tool_name": {
+          "$absent": true
+        }
+      },
+      {
+        "type": "bug",
+        "category": "error",
+        "actual": "no tool could list the hosts",
+        "tool_name": {
+          "$absent": true
+        }
+      },
+      {
+        "type": "bug",
+        "category": "slow",
+        "actual": "timeout",
+        "tool_name": "search"
+      }
+    ]
+  }
+}
