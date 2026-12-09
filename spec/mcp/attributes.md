@@ -63,8 +63,8 @@ when `trace_notifications` is on.
 | `client.port` | not recorded | | semconv | | `X-Forwarded-For` and `Forwarded` carry no port, and one rule for every source keeps a dashboard from mixing proxy ports with client ports. |
 | `jsonrpc.protocol.version` | not recorded | | semconv | | The SDK handles JSON-RPC 2.0 only, and the conventions ask for the value only when it is not `2.0`. |
 | `user_agent.original` | Recommended: HTTP | string | semconv | The `User-Agent` header. | |
-| `mcp.client.name` | Recommended | string | semconv | See [Client identity](#7-client-identity). | |
-| `mcp.client.version` | Recommended | string | semconv | See [Client identity](#7-client-identity). | |
+| `mcp.client.name` | Recommended | string | proposed | See [Client identity](#7-client-identity). | |
+| `mcp.client.version` | Recommended | string | proposed | See [Client identity](#7-client-identity). | |
 | domain attributes | as configured | string, int, float, bool | host application | See [Domain attributes](#9-domain-attributes). | Never a name the SDK set. |
 
 ## 2. Client span
@@ -122,7 +122,7 @@ change, because readers query it by name.
 | `gen_ai.tool.call.arguments` | On by default | string (JSON) | semconv | The arguments given to the helper, redacted and cut. |
 | `gen_ai.tool.call.result` | On by default | string (JSON) | semconv | The value the wrapped function returns, redacted and cut. |
 | `gen_ai.tool.call.intent` | When the enclosing request carried one | string | proposed | Copied from the request span, so that a query on the tool span finds it. |
-| `mcp.client.name`, `mcp.client.version` | When the enclosing request has them | string | semconv | Copied from the request span, so that a query on the tool span can filter by client. |
+| `mcp.client.name`, `mcp.client.version` | When the enclosing request has them | string | proposed | Copied from the request span, so that a query on the tool span can filter by client. |
 | `error.type` | Conditionally Required: the wrapped function raised, or the caller set a type | string | semconv | The exception class name (`RuntimeError`, `Error`), or the string the caller gives. |
 | domain attributes | as configured | | host application | Copied from the request. |
 
@@ -149,7 +149,7 @@ A `report_bug` or `request_feature` call records these on its
 | `gen_ai.feedback.proposal` | string | proposed | Feature only. |
 | `gen_ai.feedback.workaround` | string | proposed | |
 | `gen_ai.feedback.model` | string | proposed | The `model` argument. Not `gen_ai.request.model`: a span with that name looks like an LLM call to GenAI views. |
-| `mcp.client.name` | string | semconv | Copied from the request span (section 3). There is no separate feedback copy of the client name. |
+| `mcp.client.name` | string | proposed | Copied from the request span (section 3). There is no separate feedback copy of the client name. |
 
 The feedback span also carries the reply (`report_id` and the message) as `gen_ai.tool.call.result` when content capture is on, like every helper span carries the value its function gives back.
 
@@ -181,7 +181,7 @@ agent sent it. The `arguments` field is never cut on the span.
 | Server side: reply has `error` with code `-32700`, `-32600`, `-32601`, `-32602` or `-32002` | `UNSET` | | not set | the code |
 | Server side: reply has `error` with any other code | `ERROR` | `error.message` | the code as a string | the code |
 | Client side: reply has `error` with any code | `ERROR` | `error.message` | the code as a string | the code |
-| Reply `result.isError` is `true` | `ERROR` | The `text` of the first text content item, cut to 500 characters; empty when there is none | `tool_error` | not set |
+| Reply `result.isError` is `true` | `ERROR` | The `text` of the first text content item, cut to 500 characters; empty when there is none | `_OTHER` | not set |
 | An exception reaches the SDK and no reply is produced | `ERROR` | The exception text | The exception class name | not set |
 | Client side: the HTTP response ends the request without a JSON-RPC message | `ERROR` | The HTTP reason | The HTTP status code as a string | not set |
 | Client side: a transport error or timeout | `ERROR` | The exception text | The exception class name | not set |
@@ -191,9 +191,14 @@ not serve. They are not server failures and must not raise the error rate of
 the server. On the client side the conventions count every JSON-RPC error
 code as an error: the client did send a request that failed.
 
+The conventions give no type of their own for an `isError` result and ask
+for `_OTHER` there. Releases before this rule recorded `tool_error`; a query
+that filters on that value must change to `_OTHER`. The status description
+keeps the error text, so it tells one tool error from another.
+
 Every supported MCP library turns an exception in a tool handler into an
 `isError` result before the dispatch hook sees it, so a tool exception gives
-`tool_error` on the request span. The exception class name appears on the
+`_OTHER` on the request span. The exception class name appears on the
 `execute_tool` helper span (section 3), where the SDK sees the exception
 itself.
 
@@ -306,7 +311,7 @@ bounds each content attribute. The unit is the **Unicode code point**: Python
 serialized value is longer than the limit, the SDK keeps the first
 `max_content_chars` code points and appends the marker
 `... [cut from N chars]`, where N is the code-point length before the cut. The
-SDK cuts the status description of a `tool_error` to 500 code points, with no
+SDK cuts the status description of an `isError` result to 500 code points, with no
 marker.
 
 ### Redaction
@@ -336,7 +341,8 @@ say so, and name the switch that turns capture off.
 ## 7. Client identity
 
 `mcp.client.name` and `mcp.client.version` come from the first source that
-has a `name`:
+has a `name`. Both names are proposed: the MCP conventions have no attribute
+for the client that sent a request (section 11).
 
 1. `params._meta["io.modelcontextprotocol/clientInfo"]` of this request
    (protocol `2026-07-28` and later send it on every request).
@@ -461,6 +467,8 @@ change. The draft upstream issue is
 | `gen_ai.feedback` | span event | |
 | `gen_ai.feedback.reports` | counter | |
 | `mcp.resource.contents` | span attribute | `mcp.resource.uri`; the draft proposes it beside `gen_ai.tool.call.result` |
+| `mcp.client.name` | span attribute | `mcp.session.id`; the `name` of the MCP `clientInfo` |
+| `mcp.client.version` | span attribute | `mcp.client.name`; the `version` of the MCP `clientInfo` |
 
 ### Hosts with names of their own
 

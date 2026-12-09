@@ -60,7 +60,7 @@
         "parent": "none",
         "attributes": {
           "gen_ai.tool.name": "no_such",
-          "error.type": "tool_error"
+          "error.type": "_OTHER"
         }
       }
     ],
@@ -70,7 +70,7 @@
         "attributes": {
           "mcp.method.name": "tools/call",
           "gen_ai.tool.name": "_OTHER",
-          "error.type": "tool_error",
+          "error.type": "_OTHER",
           "mcp.protocol.version": "2025-11-25",
           "network.transport": "tcp",
           "gen_ai.operation.name": "execute_tool",

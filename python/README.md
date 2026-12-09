@@ -183,7 +183,7 @@ def call_tool(tool: str, args: dict) -> Any:
 ```
 
 `oodle_sdk.semconv` names every attribute, event and metric the SDK records
-(`GEN_AI_TOOL_CALL_INTENT`, `ERROR_TYPE`, `TOOL_ERROR`,
+(`GEN_AI_TOOL_CALL_INTENT`, `ERROR_TYPE`, `TOOL_ERROR` (`_OTHER`),
 `EVENT_GEN_AI_FEEDBACK`, ...), so a host that reads or writes them imports
 them from one place.
 

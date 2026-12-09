@@ -6,6 +6,18 @@ own version; a line names the package it affects.
 
 ## Unreleased
 
+### Changed
+
+- spec, python, typescript: **breaking for readers.** A `tools/call` reply
+  with `isError: true` gives `error.type` `_OTHER` on the request span and on
+  the duration metric, not `tool_error`, as the MCP conventions now ask.
+  Queries, dashboards and alerts that filter on `tool_error` must change.
+  The `TOOL_ERROR` constant stays and now holds `_OTHER`. The contract
+  follows the conventions at commit `398396e1`.
+- spec: `mcp.client.name` and `mcp.client.version` are marked proposed, not
+  semconv: the MCP conventions have no such attributes. The SDK records the
+  same names as before, and the draft upstream proposal now includes them.
+
 ### Added
 
 - spec: the language-neutral MCP contract: `spec/mcp/attributes.md` (every

@@ -384,7 +384,7 @@ test("setError marks the helper span failed", () => {
 
 test("the semconv export names the attributes", () => {
   expect(semconv.GEN_AI_TOOL_CALL_INTENT).toBe("gen_ai.tool.call.intent");
-  expect(semconv.TOOL_ERROR).toBe("tool_error");
+  expect(semconv.TOOL_ERROR).toBe("_OTHER");
   expect(semconv.METHOD_CANCELLED).toBe("notifications/cancelled");
   expect(semconv.PROPOSED.has(semconv.EVENT_GEN_AI_FEEDBACK)).toBe(true);
   expect(semconv.PROPOSED_SIGNALS.has(semconv.EVENT_GEN_AI_FEEDBACK)).toBe(true);

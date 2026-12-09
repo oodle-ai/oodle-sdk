@@ -21,6 +21,10 @@ agent observability comes later as a sibling module in the same packages.
   attributes come from the host application through domain attributes
   (section 9). The validator refuses a vendor-prefixed key in a fixture. The
   span name `execute_tool report_bug` stays: readers query it by name.
+- `spec/README.md` pins the commit of the upstream MCP conventions. To
+  move it, diff `model/mcp` and the `changelog.d` fragments of
+  `open-telemetry/semantic-conventions-genai` from the old pin; a name is
+  `semconv` only when the upstream registry has it.
 - `spec/upstream/semconv-proposal.md` is a draft. Do not file it; a
   maintainer does, or approves it first.
 

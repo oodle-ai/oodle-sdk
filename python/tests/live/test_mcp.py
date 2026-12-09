@@ -145,7 +145,7 @@ async def test_tool_error_gets_the_bug_hint(telemetry: Telemetry) -> None:
     assert "report_bug" in result["content"][-1]["text"]
     span = telemetry.spans_named("tools/call fail")[0]
     assert span.status.status_code.name == "ERROR"
-    assert dict(span.attributes or {})["error.type"] == "tool_error"
+    assert dict(span.attributes or {})["error.type"] == "_OTHER"
 
 
 async def test_handler_spans_sit_under_the_server_span(telemetry: Telemetry) -> None:

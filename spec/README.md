@@ -33,7 +33,9 @@ tests them.
 
 - OpenTelemetry GenAI semantic conventions for MCP,
   `open-telemetry/semantic-conventions-genai` `docs/gen-ai/mcp.md` at commit
-  `191fc4e3` (2026-11-24, tag `v0.1.0`).
+  `398396e1` (2026-12-08, `main` after tag `v0.1.0`). The change after
+  `v0.1.0` that the SDK follows: `error.type` is `_OTHER`, not `tool_error`,
+  for a `tools/call` result with `isError: true`.
 - MCP specification revisions `2025-06-18`, `2025-11-25` and `2026-07-28`
   (the `_meta` keys `io.modelcontextprotocol/protocolVersion` and
   `io.modelcontextprotocol/clientInfo`).

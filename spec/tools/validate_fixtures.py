@@ -60,7 +60,13 @@ FORBIDDEN_PREFIXES = ("oodle.",)
 # Prefixes under which every name must be in the proposed-names table of
 # attributes.md, so that the constants modules of both languages stay the
 # single list of what the SDK proposes upstream.
-PROPOSED_PREFIXES = ("gen_ai.feedback", "gen_ai.tool.call.intent", "mcp.resource.contents")
+PROPOSED_PREFIXES = (
+    "gen_ai.feedback",
+    "gen_ai.tool.call.intent",
+    "mcp.resource.contents",
+    "mcp.client.name",
+    "mcp.client.version",
+)
 
 RULE_ID = re.compile(r"^P[1-9][0-9]*$")
 TABLE_ROW_NAME = re.compile(r"^\| `([a-z_]+(?:\.[a-z_]+)+)`", re.MULTILINE)

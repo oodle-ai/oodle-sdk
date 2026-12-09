@@ -72,8 +72,8 @@ Follow the OpenTelemetry GenAI MCP conventions (`open-telemetry/semantic-convent
 Server span, kind SERVER, name `{mcp.method.name} {target}`, where target is the tool or prompt name (never the resource URI by default):
 
 - `mcp.method.name`, `jsonrpc.request.id`, `mcp.protocol.version`, `mcp.session.id` (when the transport has one), `gen_ai.operation.name` (`execute_tool`), `gen_ai.tool.name`, `gen_ai.prompt.name`, `mcp.resource.uri` (Opt-In), `network.transport`, `network.protocol.name/version`, `client.address` (on HTTP: first `X-Forwarded-For` hop, else first `Forwarded` `for=`, else the peer address), `user_agent.original`.
-- `mcp.client.name/version`: from `initialize`, from `_meta["io.modelcontextprotocol/clientInfo"]` (2026-07-28), or from the User-Agent when neither exists.
-- Errors: a JSON-RPC error gives `rpc.status_code` and `error.type` = the code. The codes that mean a bad request (-32700, -32600, -32601, -32602, -32002) keep status UNSET. A tool result with `isError: true` gives `error.type=tool_error` and status ERROR with the first text. An exception that reaches the SDK itself gives the exception class name; this happens on the `execute_tool` helper span, because every supported library turns a tool exception into an `isError` result before the dispatch hook sees it, so the request span shows `tool_error`.
+- `mcp.client.name/version` (proposed: the conventions have no attribute for the calling client): from `initialize`, from `_meta["io.modelcontextprotocol/clientInfo"]` (2026-07-28), or from the User-Agent when neither exists.
+- Errors: a JSON-RPC error gives `rpc.status_code` and `error.type` = the code. The codes that mean a bad request (-32700, -32600, -32601, -32602, -32002) keep status UNSET. A tool result with `isError: true` gives `error.type=_OTHER` and status ERROR with the first text (the conventions changed this value from `tool_error` to `_OTHER` after `v0.1.0`; the SDK follows, because a reader that filters by the convention value must find these spans). An exception that reaches the SDK itself gives the exception class name; this happens on the `execute_tool` helper span, because every supported library turns a tool exception into an `isError` result before the dispatch hook sees it, so the request span shows `_OTHER`.
 - With content capture on (the default): `gen_ai.tool.call.arguments` and `gen_ai.tool.call.result`, cut to a configurable limit (default 4000 characters), with credential-like keys and binary content redacted (`keep_keys` spares named keys such as pagination tokens). The same rules run on the arguments text of a bug report.
 - Notifications: a span for each incoming and outgoing notification is optional (off by default, to keep traces small).
 
@@ -96,7 +96,7 @@ Rule, from the OpenTelemetry naming guide (`semantic-conventions/docs/general/na
 | `gen_ai.feedback.tool.name` (the tool the report is about) | proposed | `gen_ai.tool.name` on this span is `report_bug` |
 | `gen_ai.feedback.tool.call.arguments` | proposed | |
 | `gen_ai.feedback.model` | proposed | not `gen_ai.request.model`, because a span with that name looks like an LLM call to GenAI views |
-| `mcp.client.name` for the client that sent a report | existing | already on the span; no copy under a feedback name |
+| `mcp.client.name`, `mcp.client.version` | proposed | the client that sent the request; no convention name exists, so the SDK proposes these upstream. A report uses the same name, not a feedback copy |
 | `gen_ai.tool.call.result` | existing | no separate preview attribute |
 | `rpc.status_code` | existing | the conventions renamed `rpc.response.status_code` |
 | metric `gen_ai.feedback.reports` (counter: `gen_ai.feedback.type`, `.category`, `.severity`, `gen_ai.feedback.tool.name`) | proposed | |
