@@ -8,7 +8,8 @@
 ---
 
 **Title:** Proposal: `gen_ai.tool.call.intent` and a `gen_ai.feedback.*`
-group for agent intent and agent feedback on tool calls
+group for agent intent and agent feedback on tool calls, and
+`mcp.client.name`/`mcp.client.version` for the calling client
 
 ## Problem
 
@@ -99,6 +100,23 @@ size marker. Today the MCP conventions capture tool results and prompt
 variables, but not resource contents, so a trace shows what a tool returned
 and not what a resource gave the agent.
 
+### Span attributes `mcp.client.name` and `mcp.client.version`
+
+| Attribute | Type | Requirement level | Stability |
+| --- | --- | --- | --- |
+| `mcp.client.name` | string | Recommended | Development |
+| `mcp.client.version` | string | Recommended | Development |
+
+The `name` and `version` of the MCP client that sent the request, on the MCP
+server span. The source is the `clientInfo` of the request `_meta`
+(`io.modelcontextprotocol/clientInfo`, protocol `2026-07-28` and later), then
+the `clientInfo` of `initialize` on the same session. When neither exists,
+an instrumentation MAY use the first product token of the HTTP `User-Agent`
+header. Today the MCP conventions identify the peer only by address
+(`client.address`), so a backend cannot split errors or latency by the agent
+that called (one IDE against another). Instrumentations that run tools for a
+request (`execute_tool` spans) MAY copy the two values there.
+
 ### Metric `gen_ai.feedback.reports`
 
 | Name | Instrument | Unit | Description |
@@ -128,6 +146,10 @@ another RPC, records the same two things. The MCP conventions already reuse
    the dashboards simple.
 4. Should `mcp.resource.contents` live in the MCP conventions beside
    `mcp.resource.uri`, or in `gen_ai` as a tool-result-like capture?
+5. Should `mcp.client.name` and `mcp.client.version` also go on the
+   `mcp.server.operation.duration` metric? Client names are a small set in
+   practice, but a client can send any text, so this proposal keeps them on
+   spans only.
 
 ## Reference implementation
 

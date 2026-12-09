@@ -125,7 +125,7 @@
         },
         "parent": "none",
         "attributes": {
-          "error.type": "tool_error"
+          "error.type": "_OTHER"
         }
       },
       {
@@ -137,7 +137,7 @@
         },
         "parent": "none",
         "attributes": {
-          "error.type": "tool_error",
+          "error.type": "_OTHER",
           "gen_ai.tool.call.result": {
             "$json": {
               "content": [
@@ -164,7 +164,7 @@
           "network.protocol.version": "1.1",
           "gen_ai.operation.name": "execute_tool",
           "gen_ai.tool.name": "get_weather",
-          "error.type": "tool_error"
+          "error.type": "_OTHER"
         },
         "count": 2
       }

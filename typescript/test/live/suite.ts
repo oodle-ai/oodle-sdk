@@ -410,7 +410,7 @@ export function liveSuite(lib: LiveLib): void {
       expect(result.content.at(-1)?.text).toContain("report_bug");
       const span = telemetry.spanOfKind("tools/call fail", "SERVER");
       expect(span.status.code).toBe(SpanStatusCode.ERROR);
-      expect(span.attributes["error.type"]).toBe("tool_error");
+      expect(span.attributes["error.type"]).toBe("_OTHER");
     });
 
     test("handler spans sit under the server span, also after an async hop (P4)", async () => {

@@ -38,8 +38,6 @@ MCP_METHOD_NAME: Final = "mcp.method.name"
 MCP_PROTOCOL_VERSION: Final = "mcp.protocol.version"
 MCP_SESSION_ID: Final = "mcp.session.id"
 MCP_RESOURCE_URI: Final = "mcp.resource.uri"
-MCP_CLIENT_NAME: Final = "mcp.client.name"
-MCP_CLIENT_VERSION: Final = "mcp.client.version"
 
 METRIC_SERVER_OPERATION_DURATION: Final = "mcp.server.operation.duration"
 METRIC_CLIENT_OPERATION_DURATION: Final = "mcp.client.operation.duration"
@@ -81,6 +79,8 @@ GEN_AI_FEEDBACK_TOOL_CALL_ARGUMENTS: Final = "gen_ai.feedback.tool.call.argument
 EVENT_GEN_AI_FEEDBACK: Final = "gen_ai.feedback"
 METRIC_GEN_AI_FEEDBACK_REPORTS: Final = "gen_ai.feedback.reports"
 MCP_RESOURCE_CONTENTS: Final = "mcp.resource.contents"
+MCP_CLIENT_NAME: Final = "mcp.client.name"
+MCP_CLIENT_VERSION: Final = "mcp.client.version"
 
 FEEDBACK_TYPE_BUG: Final = "bug"
 FEEDBACK_TYPE_FEATURE_REQUEST: Final = "feature_request"
@@ -103,6 +103,8 @@ PROPOSED: Final = frozenset(
         EVENT_GEN_AI_FEEDBACK,
         METRIC_GEN_AI_FEEDBACK_REPORTS,
         MCP_RESOURCE_CONTENTS,
+        MCP_CLIENT_NAME,
+        MCP_CLIENT_VERSION,
     }
 )
 # The proposed names that are signals, not span attributes.
@@ -135,8 +137,6 @@ SDK_SPAN_ATTRIBUTES: Final = frozenset(
         MCP_PROTOCOL_VERSION,
         MCP_SESSION_ID,
         MCP_RESOURCE_URI,
-        MCP_CLIENT_NAME,
-        MCP_CLIENT_VERSION,
     }
     | (PROPOSED - PROPOSED_SIGNALS)
 )
@@ -146,7 +146,9 @@ SDK_SPAN_ATTRIBUTES: Final = frozenset(
 # The fallback the conventions define for error.type. The SDK uses the same
 # token for every guarded metric attribute, so one query finds them all.
 OTHER: Final = "_OTHER"
-TOOL_ERROR: Final = "tool_error"
+# The error.type of a tools/call reply with isError true. The conventions
+# give no type of their own for it and ask for _OTHER.
+TOOL_ERROR: Final = OTHER
 
 # JSON-RPC codes that say the caller sent a request the server could not
 # serve. They are not server failures and keep the span status UNSET.

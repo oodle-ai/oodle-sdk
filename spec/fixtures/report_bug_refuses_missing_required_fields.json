@@ -61,7 +61,7 @@
         "parent": "none",
         "attributes": {
           "gen_ai.tool.name": "report_bug",
-          "error.type": "tool_error"
+          "error.type": "_OTHER"
         }
       }
     ],
@@ -76,7 +76,7 @@
           "network.protocol.version": "1.1",
           "gen_ai.operation.name": "execute_tool",
           "gen_ai.tool.name": "report_bug",
-          "error.type": "tool_error"
+          "error.type": "_OTHER"
         },
         "count": 1
       }

@@ -1,7 +1,7 @@
 {
   "$schema": "./fixture.schema.json",
   "name": "tools_call_tool_error_adds_bug_hint",
-  "description": "A result with isError true gives status ERROR with the first text, error.type tool_error, and one more text item that names report_bug. The recorded result is the one the handler produced, before the hint.",
+  "description": "A result with isError true gives status ERROR with the first text, error.type _OTHER, and one more text item that names report_bug. The recorded result is the one the handler produced, before the hint.",
   "side": "server",
   "transport": {
     "kind": "streamable_http",
@@ -99,7 +99,7 @@
         "parent": "none",
         "attributes": {
           "gen_ai.tool.name": "get_weather",
-          "error.type": "tool_error",
+          "error.type": "_OTHER",
           "gen_ai.tool.call.result": {
             "$json": {
               "content": [
@@ -124,7 +124,7 @@
         "attributes": {
           "mcp.method.name": "tools/call",
           "gen_ai.tool.name": "get_weather",
-          "error.type": "tool_error",
+          "error.type": "_OTHER",
           "mcp.protocol.version": "2025-11-25",
           "network.transport": "tcp",
           "gen_ai.operation.name": "execute_tool",

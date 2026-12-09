@@ -242,11 +242,11 @@ upstream rename is one change.
 | `mcp.resource.uri` | resource methods | semconv | `params.uri` |
 | `mcp.resource.contents` | `resources/read` | **proposed** | The contents as JSON, `blob` fields replaced by their size. |
 | `rpc.status_code` | error replies | semconv | The JSON-RPC error code, as a string. |
-| `error.type` | failures | semconv | The error code, the exception class name, or `tool_error` for `isError: true`. |
+| `error.type` | failures | semconv | The error code, the exception class name, or `_OTHER` for `isError: true`. |
 | `network.transport`, `network.protocol.name`, `network.protocol.version` | server, client | semconv | `pipe` for stdio; `tcp` and `http` for streamable HTTP. |
 | `client.address`, `user_agent.original` | server, HTTP | semconv | The caller: the first hop of `X-Forwarded-For`, then `Forwarded`, then the peer. |
 | `server.address`, `server.port` | client, HTTP | semconv | The server URL. |
-| `mcp.client.name`, `mcp.client.version` | server | semconv | From `initialize` or `_meta`, then the first `User-Agent` product. |
+| `mcp.client.name`, `mcp.client.version` | server | **proposed** | From `initialize` or `_meta`, then the first `User-Agent` product. |
 | `gen_ai.feedback.id`, `.type`, `.category`, `.severity`, `.summary`, `.tool.name`, `.tool.call.arguments`, `.actual`, `.expected`, `.proposal`, `.workaround`, `.model` | feedback spans | **proposed** | One report; `type` is `bug` or `feature_request`. |
 | `gen_ai.feedback` | span event | **proposed** | One event per report, with the attributes above. |
 | `gen_ai.feedback.reports` | counter | **proposed** | By `type`, `category`, `severity` and the guarded `tool.name`. |

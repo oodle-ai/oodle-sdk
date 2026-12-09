@@ -35,8 +35,6 @@ export const MCP_METHOD_NAME = "mcp.method.name";
 export const MCP_PROTOCOL_VERSION = "mcp.protocol.version";
 export const MCP_SESSION_ID = "mcp.session.id";
 export const MCP_RESOURCE_URI = "mcp.resource.uri";
-export const MCP_CLIENT_NAME = "mcp.client.name";
-export const MCP_CLIENT_VERSION = "mcp.client.version";
 
 export const METRIC_SERVER_OPERATION_DURATION = "mcp.server.operation.duration";
 export const METRIC_CLIENT_OPERATION_DURATION = "mcp.client.operation.duration";
@@ -65,6 +63,8 @@ export const GEN_AI_FEEDBACK_TOOL_CALL_ARGUMENTS = "gen_ai.feedback.tool.call.ar
 export const EVENT_GEN_AI_FEEDBACK = "gen_ai.feedback";
 export const METRIC_GEN_AI_FEEDBACK_REPORTS = "gen_ai.feedback.reports";
 export const MCP_RESOURCE_CONTENTS = "mcp.resource.contents";
+export const MCP_CLIENT_NAME = "mcp.client.name";
+export const MCP_CLIENT_VERSION = "mcp.client.version";
 
 export const FEEDBACK_TYPE_BUG = "bug";
 export const FEEDBACK_TYPE_FEATURE_REQUEST = "feature_request";
@@ -86,6 +86,8 @@ export const PROPOSED: ReadonlySet<string> = new Set([
   EVENT_GEN_AI_FEEDBACK,
   METRIC_GEN_AI_FEEDBACK_REPORTS,
   MCP_RESOURCE_CONTENTS,
+  MCP_CLIENT_NAME,
+  MCP_CLIENT_VERSION,
 ]);
 
 /** The proposed names that are signals, not span attributes. */
@@ -118,8 +120,6 @@ export const SDK_SPAN_ATTRIBUTES: ReadonlySet<string> = new Set([
   MCP_PROTOCOL_VERSION,
   MCP_SESSION_ID,
   MCP_RESOURCE_URI,
-  MCP_CLIENT_NAME,
-  MCP_CLIENT_VERSION,
   ...[...PROPOSED].filter((name) => !PROPOSED_SIGNALS.has(name)),
 ]);
 
@@ -128,7 +128,9 @@ export const SDK_SPAN_ATTRIBUTES: ReadonlySet<string> = new Set([
 // The fallback the conventions define for error.type. The SDK uses the same
 // token for every guarded metric attribute, so one query finds them all.
 export const OTHER = "_OTHER";
-export const TOOL_ERROR = "tool_error";
+// The error.type of a tools/call reply with isError true. The conventions
+// give no type of their own for it and ask for _OTHER.
+export const TOOL_ERROR = OTHER;
 
 // JSON-RPC codes that say the caller sent a request the server could not
 // serve. They are not server failures and keep the span status UNSET.
