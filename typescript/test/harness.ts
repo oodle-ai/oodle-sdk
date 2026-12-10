@@ -365,7 +365,8 @@ class StartOrder implements SpanProcessor {
   async shutdown(): Promise<void> {}
 }
 
-export type MetricPoint = [Record<string, unknown>, number];
+/** Attributes, count or value, and the histogram sum (undefined for a counter). */
+export type MetricPoint = [Record<string, unknown>, number, number | undefined];
 
 export interface Run {
   spans: ReadableSpan[];
@@ -509,11 +510,12 @@ async function collectMetrics(reader: MetricReader): Promise<Map<string, MetricP
     for (const metric of scope.metrics) {
       const points = out.get(metric.descriptor.name) ?? [];
       for (const point of metric.dataPoints) {
-        const value =
+        const histogram =
           metric.dataPointType === DataPointType.HISTOGRAM
-            ? (point.value as { count: number }).count
-            : (point.value as number);
-        points.push([{ ...point.attributes }, value]);
+            ? (point.value as { count: number; sum?: number })
+            : undefined;
+        const value = histogram ? histogram.count : (point.value as number);
+        points.push([{ ...point.attributes }, value, histogram?.sum]);
       }
       out.set(metric.descriptor.name, points);
     }
@@ -782,11 +784,15 @@ function checkMetrics(expected: Json[], actual: Map<string, MetricPoint[]>): voi
     const points = actual.get(want.name as string) ?? [];
     const valueKey = "count" in want ? "count" : "value";
     const hit = points.filter(
-      (p) => sameAttributes(p[0], want.attributes as Json) && p[1] === want[valueKey],
+      (p) =>
+        sameAttributes(p[0], want.attributes as Json) &&
+        p[1] === want[valueKey] &&
+        (!("sum" in want) || p[2] === want.sum),
     );
     if (hit.length === 0) {
+      const wantedSum = "sum" in want ? ` and sum ${show(want.sum)}` : "";
       throw new MismatchError(
-        `metrics[${i}] ${String(want.name)}: no point with attributes ${show(want.attributes)} and ${valueKey} ${show(want[valueKey])}; have ${show(points)}`,
+        `metrics[${i}] ${String(want.name)}: no point with attributes ${show(want.attributes)} and ${valueKey} ${show(want[valueKey])}${wantedSum}; have ${show(points)}`,
       );
     }
   });

@@ -111,6 +111,7 @@ so with an empty `spans` list.
 | `name` | The instrument name. |
 | `attributes` | Exact match on the attribute set of the data point: every expected key present with its value, and no other key. |
 | `count` | Histograms: the number of recordings in that point. |
+| `sum` | Histograms, optional: the sum of the recorded values. Given only where the value is deterministic, as for a size; never for a duration. |
 | `value` | Counters: the sum. |
 
 Points that the fixture does not list can exist only for instruments it does

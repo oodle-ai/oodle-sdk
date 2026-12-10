@@ -25,6 +25,10 @@ class Instruments:
         self._client_duration: Histogram | None = None
         self._server_session: Histogram | None = None
         self._client_session: Histogram | None = None
+        self._server_request_size: Histogram | None = None
+        self._server_response_size: Histogram | None = None
+        self._client_request_size: Histogram | None = None
+        self._client_response_size: Histogram | None = None
         self._feedback: Counter | None = None
 
     def _histogram(self, name: str, description: str) -> Histogram:
@@ -33,6 +37,14 @@ class Instruments:
             unit="s",
             description=description,
             explicit_bucket_boundaries_advisory=list(semconv.DURATION_BUCKETS),
+        )
+
+    def _size_histogram(self, name: str, description: str) -> Histogram:
+        return self._meter.create_histogram(
+            name,
+            unit="By",
+            description=description,
+            explicit_bucket_boundaries_advisory=list(semconv.SIZE_BUCKETS),
         )
 
     @property
@@ -70,6 +82,42 @@ class Instruments:
                 "The duration of the MCP session as observed on the MCP client",
             )
         return self._client_session
+
+    @property
+    def server_request_size(self) -> Histogram:
+        if self._server_request_size is None:
+            self._server_request_size = self._size_histogram(
+                semconv.METRIC_SERVER_REQUEST_SIZE,
+                "Size of the MCP request messages as observed on the receiver",
+            )
+        return self._server_request_size
+
+    @property
+    def server_response_size(self) -> Histogram:
+        if self._server_response_size is None:
+            self._server_response_size = self._size_histogram(
+                semconv.METRIC_SERVER_RESPONSE_SIZE,
+                "Size of the MCP reply messages as observed on the server",
+            )
+        return self._server_response_size
+
+    @property
+    def client_request_size(self) -> Histogram:
+        if self._client_request_size is None:
+            self._client_request_size = self._size_histogram(
+                semconv.METRIC_CLIENT_REQUEST_SIZE,
+                "Size of the MCP request messages as observed on the sender",
+            )
+        return self._client_request_size
+
+    @property
+    def client_response_size(self) -> Histogram:
+        if self._client_response_size is None:
+            self._client_response_size = self._size_histogram(
+                semconv.METRIC_CLIENT_RESPONSE_SIZE,
+                "Size of the MCP reply messages as observed on the client",
+            )
+        return self._client_response_size
 
     @property
     def feedback_reports(self) -> Counter:

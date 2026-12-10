@@ -273,7 +273,8 @@ class _LogCapture(logging.Handler):
 class Run:
     spans: list[ReadableSpan]
     by_name: dict[str, ReadableSpan]
-    metrics: dict[str, list[tuple[dict[str, Any], int | float]]]
+    # Instrument name -> (attributes, count or value, histogram sum or None).
+    metrics: dict[str, list[tuple[dict[str, Any], int | float, float | None]]]
     logs: list[logging.LogRecord]
     hook_calls: list[dict[str, Any]]
     handler_requests: list[Any] = field(default_factory=list)
@@ -398,8 +399,8 @@ def _run(
 
 def _collect_metrics(
     reader: InMemoryMetricReader,
-) -> dict[str, list[tuple[dict[str, Any], int | float]]]:
-    out: dict[str, list[tuple[dict[str, Any], int | float]]] = {}
+) -> dict[str, list[tuple[dict[str, Any], int | float, float | None]]]:
+    out: dict[str, list[tuple[dict[str, Any], int | float, float | None]]] = {}
     data = reader.get_metrics_data()
     if data is None:
         return out
@@ -408,10 +409,11 @@ def _collect_metrics(
             for metric in scope_metrics.metrics:
                 for point in metric.data.data_points:
                     value = getattr(point, "count", None)
+                    total: float | None = getattr(point, "sum", None)
                     if value is None:
                         value = point.value
                     out.setdefault(metric.name, []).append(
-                        (dict(point.attributes or {}), value)
+                        (dict(point.attributes or {}), value, total)
                     )
     return out
 
@@ -603,7 +605,7 @@ def _check_parent(
 
 def _check_metrics(
     expected: list[dict[str, Any]],
-    actual: Mapping[str, list[tuple[dict[str, Any], int | float]]],
+    actual: Mapping[str, list[tuple[dict[str, Any], int | float, float | None]]],
 ) -> None:
     named = {e["name"] for e in expected}
     for name in named:
@@ -618,18 +620,24 @@ def _check_metrics(
         points = actual.get(want["name"], [])
         value_key = "count" if "count" in want else "value"
         hit = [
-            p for p in points if p[0] == want["attributes"] and p[1] == want[value_key]
+            p
+            for p in points
+            if p[0] == want["attributes"]
+            and p[1] == want[value_key]
+            and ("sum" not in want or p[2] == want["sum"])
         ]
         if not hit:
+            wanted_sum = f" and sum {want['sum']}" if "sum" in want else ""
             raise MismatchError(
                 f"metrics[{i}] {want['name']}: no point with attributes "
-                f"{want['attributes']} and {value_key} {want[value_key]}; have {points}"
+                f"{want['attributes']} and {value_key} {want[value_key]}"
+                f"{wanted_sum}; have {points}"
             )
 
 
 def _check_absent_metrics(
     names: list[str],
-    actual: Mapping[str, list[tuple[dict[str, Any], int | float]]],
+    actual: Mapping[str, list[tuple[dict[str, Any], int | float, float | None]]],
 ) -> None:
     for name in names:
         points = actual.get(name, [])

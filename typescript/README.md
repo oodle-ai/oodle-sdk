@@ -8,7 +8,8 @@ servers and clients, with agent intent and agent feedback. Part of the
 - One `SERVER` span per request and one `CLIENT` span per call, named and
   labeled by the
   [OpenTelemetry GenAI conventions for MCP](https://github.com/open-telemetry/semantic-conventions-genai/blob/main/docs/gen-ai/mcp.md),
-  and the `mcp.*.operation.duration` and `mcp.*.session.duration` metrics.
+  and the `mcp.*.operation.duration`, `mcp.*.session.duration`,
+  `mcp.*.request.size` and `mcp.*.response.size` metrics.
 - Trace context from the client to the server in `params._meta`: an agent's
   prompt and every tool call it makes are one trace, also over stdio.
 - An optional `intent` argument on each tool (`gen_ai.tool.call.intent`) and
@@ -226,8 +227,12 @@ they all live in `src/core/semconv.ts`, so an upstream rename is one change.
 
 Metrics: `mcp.server.operation.duration`, `mcp.client.operation.duration`,
 `mcp.server.session.duration`, `mcp.client.session.duration` (histograms in
-seconds, semconv) and `gen_ai.feedback.reports` (counter, proposed). A tool
-or prompt name the server did not register becomes `_OTHER` on a metric.
+seconds, semconv), `mcp.server.request.size`, `mcp.server.response.size`,
+`mcp.client.request.size`, `mcp.client.response.size` (histograms in bytes of
+each JSON-RPC message, proposed; the same values are on the span as
+`mcp.request.size` and `mcp.response.size`) and `gen_ai.feedback.reports`
+(counter, proposed). A tool or prompt name the server did not register
+becomes `_OTHER` on a metric.
 
 ## Content capture is on by default
 

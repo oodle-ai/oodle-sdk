@@ -28,5 +28,5 @@ def test_no_constant_carries_a_vendor_prefix() -> None:
 
 
 def test_every_proposed_name_is_an_sdk_attribute_or_signal() -> None:
-    signals = {semconv.EVENT_GEN_AI_FEEDBACK, semconv.METRIC_GEN_AI_FEEDBACK_REPORTS}
-    assert semconv.PROPOSED - signals <= semconv.SDK_SPAN_ATTRIBUTES
+    assert semconv.PROPOSED_SIGNALS <= semconv.PROPOSED
+    assert semconv.PROPOSED - semconv.PROPOSED_SIGNALS <= semconv.SDK_SPAN_ATTRIBUTES

@@ -65,6 +65,22 @@ export const METRIC_GEN_AI_FEEDBACK_REPORTS = "gen_ai.feedback.reports";
 export const MCP_RESOURCE_CONTENTS = "mcp.resource.contents";
 export const MCP_CLIENT_NAME = "mcp.client.name";
 export const MCP_CLIENT_VERSION = "mcp.client.version";
+export const MCP_REQUEST_SIZE = "mcp.request.size";
+export const MCP_RESPONSE_SIZE = "mcp.response.size";
+export const METRIC_SERVER_REQUEST_SIZE = "mcp.server.request.size";
+export const METRIC_SERVER_RESPONSE_SIZE = "mcp.server.response.size";
+export const METRIC_CLIENT_REQUEST_SIZE = "mcp.client.request.size";
+export const METRIC_CLIENT_RESPONSE_SIZE = "mcp.client.response.size";
+
+/**
+ * Advisory bucket boundaries of the size histograms, in bytes. A tool reply
+ * runs from a few hundred bytes to a megabyte; the duration buckets would
+ * put every reply in the last bucket.
+ */
+export const SIZE_BUCKETS: readonly number[] = [
+  100, 250, 500, 1_000, 2_500, 5_000, 10_000, 25_000, 50_000, 100_000, 250_000, 500_000,
+  1_000_000,
+];
 
 export const FEEDBACK_TYPE_BUG = "bug";
 export const FEEDBACK_TYPE_FEATURE_REQUEST = "feature_request";
@@ -88,12 +104,22 @@ export const PROPOSED: ReadonlySet<string> = new Set([
   MCP_RESOURCE_CONTENTS,
   MCP_CLIENT_NAME,
   MCP_CLIENT_VERSION,
+  MCP_REQUEST_SIZE,
+  MCP_RESPONSE_SIZE,
+  METRIC_SERVER_REQUEST_SIZE,
+  METRIC_SERVER_RESPONSE_SIZE,
+  METRIC_CLIENT_REQUEST_SIZE,
+  METRIC_CLIENT_RESPONSE_SIZE,
 ]);
 
 /** The proposed names that are signals, not span attributes. */
 export const PROPOSED_SIGNALS: ReadonlySet<string> = new Set([
   EVENT_GEN_AI_FEEDBACK,
   METRIC_GEN_AI_FEEDBACK_REPORTS,
+  METRIC_SERVER_REQUEST_SIZE,
+  METRIC_SERVER_RESPONSE_SIZE,
+  METRIC_CLIENT_REQUEST_SIZE,
+  METRIC_CLIENT_RESPONSE_SIZE,
 ]);
 
 // Every span attribute the SDK itself sets. A domain attribute with one of

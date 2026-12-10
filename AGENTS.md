@@ -37,6 +37,12 @@ agent observability comes later as a sibling module in the same packages.
   through the redaction and limit rules first.
 - Metrics attributes use the cardinality guard (`_OTHER`); span
   attributes keep the real value. Do not swap these.
+- The size metrics and `mcp.request.size`/`mcp.response.size` measure the
+  wire form of the whole JSON-RPC message (`byte_size`/`byteSize`: compact
+  JSON, UTF-8): the request as the server received it and as the client
+  sends it (intent and `_meta` included), the reply as the client sees it
+  (after the SDK's rewrite). Not the handler's view. Fixtures assert exact
+  `sum` values, and a size is recorded also with content capture off.
 - Fixtures run through the pure message-processing core, not through a
   live MCP library, so they stay deterministic across library versions.
   Library-specific behaviour (how a library answers an unknown tool) is a

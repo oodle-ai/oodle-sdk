@@ -293,9 +293,14 @@
         "name": { "type": "string" },
         "attributes": { "type": "object" },
         "count": { "type": "integer", "minimum": 0 },
+        "sum": {
+          "type": "number",
+          "description": "Histograms: the sum of the recorded values. Only given where the value is deterministic (a size), never for a duration."
+        },
         "value": { "type": "number" }
       },
-      "oneOf": [{ "required": ["count"] }, { "required": ["value"] }]
+      "oneOf": [{ "required": ["count"] }, { "required": ["value"] }],
+      "dependentRequired": { "sum": ["count"] }
     }
   }
 }

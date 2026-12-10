@@ -49,6 +49,7 @@ from oodle_sdk._core import semconv
 from oodle_sdk._core.content import (
     STATUS_DESCRIPTION_CHARS,
     Redactor,
+    byte_size,
     content_attribute,
     first_text,
 )
@@ -190,6 +191,10 @@ class _Operation:
         # no duration to record.
         self.traced = True
         self.error_type: str | None = None
+        # The sizes of the request and of the reply in bytes, as they are on
+        # the wire. None until measured; a notification has no reply.
+        self.request_size: int | None = None
+        self.response_size: int | None = None
         # The five caller-error codes are not failures of a server, but a
         # client did send a request that failed, so the client counts them.
         self._caller_codes_are_errors = isinstance(core, ClientCore)
@@ -222,6 +227,22 @@ class _Operation:
         self.facts.attributes[semconv.ERROR_TYPE] = error_type
         self.span.set_attribute(semconv.ERROR_TYPE, error_type)
         self.span.set_status(Status(StatusCode.ERROR, description))
+
+    def set_request_size(self, message: Mapping[str, Any]) -> None:
+        """Measure the request as it is on the wire and put the size on the span."""
+        if not self.traced:
+            return
+        size = byte_size(message if isinstance(message, dict) else dict(message))
+        self.request_size = size
+        self.span.set_attribute(semconv.MCP_REQUEST_SIZE, size)
+
+    def _record_response_size(self, reply: Mapping[str, Any] | None) -> None:
+        """Measure the reply as the client sees it. A notification has none."""
+        if reply is None:
+            return
+        size = byte_size(reply if isinstance(reply, dict) else dict(reply))
+        self.response_size = size
+        self.span.set_attribute(semconv.MCP_RESPONSE_SIZE, size)
 
     def _record_reply(self, reply: Mapping[str, Any] | None) -> None:
         """Put the error of a JSON-RPC reply on the span, if it holds one."""
@@ -266,7 +287,7 @@ class _Operation:
             # point here would carry empty attributes.
             return
         duration = time.perf_counter() - self._start
-        self._core.record_duration(self, duration)
+        self._core.record_metrics(self, duration)
         self.span.end()
         if self._token is not None:
             otel_context.detach(self._token)  # type: ignore[arg-type]
@@ -316,6 +337,7 @@ class InboundMessage(_Operation):
         self._record_reply(reply)
         self._record_result_content(reply)
         out = self._server.rewrite_reply(self, reply)
+        self._record_response_size(out)
         self._finish()
         return out
 
@@ -356,6 +378,7 @@ class OutboundMessage(_Operation):
         self._client.learn_from_reply(self, reply)
         self._record_reply(reply)
         self._record_result_content(reply)
+        self._record_response_size(reply)
         self._finish()
         return dict(reply) if reply is not None else None
 
@@ -408,7 +431,8 @@ class _CoreBase:
     def content(self, value: Any) -> str:
         return content_attribute(value, self.redactor, self.settings.max_content_chars)
 
-    def record_duration(self, op: _Operation, seconds: float) -> None:
+    def record_metrics(self, op: _Operation, seconds: float) -> None:
+        """Record the duration and the sizes of one finished message."""
         raise NotImplementedError
 
     # -- shared attribute building -------------------------------------------
@@ -631,6 +655,9 @@ class ServerCore(_CoreBase):
             traced=True,
             started=started,
         )
+        # The message as received: with the intent and the _meta, which the
+        # handler does not see.
+        inbound.set_request_size(message)
         if tool_name is not None and self.feedback.is_feedback_tool(tool_name):
             inbound.dispatch = None
             inbound.answer = self._answer_feedback(inbound, message, tool_name, params)
@@ -939,7 +966,7 @@ class ServerCore(_CoreBase):
                 return True
         return False
 
-    def record_duration(self, op: _Operation, seconds: float) -> None:
+    def record_metrics(self, op: _Operation, seconds: float) -> None:
         known_tools: Container[str] | None = self.registry.known_tools()
         if known_tools is not None:
             known_tools = _Either(known_tools, self.feedback.tool_names())
@@ -952,6 +979,10 @@ class ServerCore(_CoreBase):
         attrs.pop(semconv.SERVER_ADDRESS, None)
         attrs.pop(semconv.SERVER_PORT, None)
         self.instruments.server_duration.record(seconds, attrs)
+        if op.request_size is not None:
+            self.instruments.server_request_size.record(op.request_size, attrs)
+        if op.response_size is not None:
+            self.instruments.server_response_size.record(op.response_size, attrs)
 
 
 class ClientCore(_CoreBase):
@@ -1064,9 +1095,11 @@ class ClientCore(_CoreBase):
         wire = dict(message)
         if new_meta:
             wire["params"] = {**params, "_meta": new_meta}
-        return OutboundMessage(
+        outbound = OutboundMessage(
             self, facts, span, token, transport, wire, traced, started=started
         )
+        outbound.set_request_size(wire)
+        return outbound
 
     def learn_from_reply(
         self, op: OutboundMessage, reply: Mapping[str, Any] | None
@@ -1100,7 +1133,7 @@ class ClientCore(_CoreBase):
                 names.add(name)
         return names
 
-    def record_duration(self, op: _Operation, seconds: float) -> None:
+    def record_metrics(self, op: _Operation, seconds: float) -> None:
         session = op.transport.session
         attrs = metric_attributes(
             op.facts.attributes,
@@ -1109,3 +1142,7 @@ class ClientCore(_CoreBase):
             domain=self.domain.for_metrics(op.facts.domain),
         )
         self.instruments.client_duration.record(seconds, attrs)
+        if op.request_size is not None:
+            self.instruments.client_request_size.record(op.request_size, attrs)
+        if op.response_size is not None:
+            self.instruments.client_response_size.record(op.response_size, attrs)

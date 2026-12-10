@@ -124,6 +124,18 @@ export function dumps(value: unknown): string {
   return text === undefined ? String(value) : text;
 }
 
+const UTF8 = new TextEncoder();
+
+/**
+ * The size of a message in bytes: compact JSON, encoded as UTF-8.
+ *
+ * Measured on the whole message before any redaction or cut, so the value
+ * is the same in both languages and does not depend on the content limit.
+ */
+export function byteSize(message: unknown): number {
+  return UTF8.encode(dumps(message)).length;
+}
+
 /** Cut a string to the limit and mark the cut with the original length. */
 export function cut(text: string, limit: number): string {
   const length = charCount(text);

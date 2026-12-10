@@ -40,6 +40,7 @@ import {
   trace,
 } from "@opentelemetry/api";
 import {
+  byteSize,
   contentAttribute,
   firstText,
   Redactor,
@@ -203,6 +204,10 @@ abstract class Operation {
   readonly transport: TransportInfo;
   readonly traced: boolean;
   errorType: string | undefined;
+  // The sizes of the request and of the reply in bytes, as they are on the
+  // wire. Undefined until measured; a notification has no reply.
+  requestSize: number | undefined;
+  responseSize: number | undefined;
   protected done = false;
   // The duration runs from the moment the SDK saw the message, before the
   // provider ran and the span started.
@@ -246,6 +251,26 @@ abstract class Operation {
     this.facts.attributes[semconv.ERROR_TYPE] = type;
     this.span.setAttribute(semconv.ERROR_TYPE, type);
     this.span.setStatus({ code: SpanStatusCode.ERROR, message: description });
+  }
+
+  /** Measure the request as it is on the wire and put the size on the span. */
+  setRequestSize(message: Readonly<JsonObject>): void {
+    if (!this.traced) {
+      return;
+    }
+    const size = byteSize(message);
+    this.requestSize = size;
+    this.span.setAttribute(semconv.MCP_REQUEST_SIZE, size);
+  }
+
+  /** Measure the reply as the client sees it. A notification has none. */
+  protected recordResponseSize(reply: Readonly<JsonObject> | undefined): void {
+    if (reply === undefined) {
+      return;
+    }
+    const size = byteSize(reply);
+    this.responseSize = size;
+    this.span.setAttribute(semconv.MCP_RESPONSE_SIZE, size);
   }
 
   /** Put the error of a JSON-RPC reply on the span, if it holds one. */
@@ -292,7 +317,7 @@ abstract class Operation {
   protected finish(): void {
     this.done = true;
     const duration = now() - this.start;
-    this.core.recordDuration(this, duration);
+    this.core.recordMetrics(this, duration);
     this.span.end();
   }
 }
@@ -346,6 +371,7 @@ export class InboundMessage extends Operation {
     this.recordReply(seen);
     this.recordResultContent(seen);
     const out = this.server.rewriteReply(this, seen);
+    this.recordResponseSize(out);
     this.finish();
     return out;
   }
@@ -379,6 +405,7 @@ export class OutboundMessage extends Operation {
     this.client.learnFromReply(this, given);
     this.recordReply(given);
     this.recordResultContent(given);
+    this.recordResponseSize(given);
     this.finish();
     return given === undefined ? undefined : { ...given };
   }
@@ -457,7 +484,8 @@ abstract class CoreBase {
     return contentAttribute(value, this.redactor, this.settings.maxContentChars);
   }
 
-  abstract recordDuration(op: Operation, seconds: number): void;
+  /** Record the duration and the sizes of one finished message. */
+  abstract recordMetrics(op: Operation, seconds: number): void;
 
   // -- shared attribute building -------------------------------------------
 
@@ -721,6 +749,9 @@ export class ServerCore extends CoreBase {
       traced: true,
       started,
     });
+    // The message as received: with the intent and the _meta, which the
+    // handler does not see.
+    inbound.setRequestSize(message);
     if (toolName !== undefined && this.feedback.isFeedbackTool(toolName)) {
       inbound.dispatch = undefined;
       inbound.answer = this.answerFeedback(inbound, message, toolName, params);
@@ -912,7 +943,7 @@ export class ServerCore extends CoreBase {
     return out;
   }
 
-  recordDuration(op: Operation, seconds: number): void {
+  recordMetrics(op: Operation, seconds: number): void {
     const attrs = metricAttributes(op.facts.attributes, {
       knownTools: union(this.registry.knownTools(), this.feedback.toolNames()),
       knownPrompts: this.registry.knownPrompts(),
@@ -921,6 +952,12 @@ export class ServerCore extends CoreBase {
     delete attrs[semconv.SERVER_ADDRESS];
     delete attrs[semconv.SERVER_PORT];
     this.instruments.serverDuration.record(seconds, attrs);
+    if (op.requestSize !== undefined) {
+      this.instruments.serverRequestSize.record(op.requestSize, attrs);
+    }
+    if (op.responseSize !== undefined) {
+      this.instruments.serverResponseSize.record(op.responseSize, attrs);
+    }
   }
 }
 
@@ -1179,11 +1216,13 @@ export class ClientCore extends CoreBase {
     if (Object.keys(newMeta).length > 0) {
       wire.params = { ...params, _meta: newMeta };
     }
-    return new OutboundMessage(this, facts, span, ctx, transport, {
+    const outbound = new OutboundMessage(this, facts, span, ctx, transport, {
       wire,
       traced,
       started,
     });
+    outbound.setRequestSize(wire);
+    return outbound;
   }
 
   learnFromReply(op: OutboundMessage, reply: Readonly<JsonObject> | undefined): void {
@@ -1212,7 +1251,7 @@ export class ClientCore extends CoreBase {
     }
   }
 
-  recordDuration(op: Operation, seconds: number): void {
+  recordMetrics(op: Operation, seconds: number): void {
     const session = op.transport.session;
     const attrs = metricAttributes(op.facts.attributes, {
       knownTools: session.knownTools,
@@ -1220,5 +1259,11 @@ export class ClientCore extends CoreBase {
       domain: this.domain.forMetrics(op.facts.domain),
     });
     this.instruments.clientDuration.record(seconds, attrs);
+    if (op.requestSize !== undefined) {
+      this.instruments.clientRequestSize.record(op.requestSize, attrs);
+    }
+    if (op.responseSize !== undefined) {
+      this.instruments.clientResponseSize.record(op.responseSize, attrs);
+    }
   }
 }

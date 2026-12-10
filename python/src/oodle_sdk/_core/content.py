@@ -102,6 +102,19 @@ def dumps(value: Any) -> str:
     return json.dumps(value, separators=(",", ":"), ensure_ascii=False, default=str)
 
 
+def byte_size(message: Any) -> int:
+    """The size of a message in bytes: compact JSON, encoded as UTF-8.
+
+    Measured on the whole message before any redaction or cut, so the
+    value is the same in both languages and does not depend on the
+    content limit.
+    """
+    text = dumps(message)
+    # Most messages are ASCII; then the byte count is the length, and the
+    # encode step is one more copy of the message for nothing.
+    return len(text) if text.isascii() else len(text.encode("utf-8"))
+
+
 def cut(text: str, limit: int) -> str:
     """Cut a string to the limit and mark the cut with the original length."""
     if len(text) <= limit:

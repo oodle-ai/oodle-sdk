@@ -97,6 +97,7 @@ Rule, from the OpenTelemetry naming guide (`semantic-conventions/docs/general/na
 | `gen_ai.feedback.tool.call.arguments` | proposed | |
 | `gen_ai.feedback.model` | proposed | not `gen_ai.request.model`, because a span with that name looks like an LLM call to GenAI views |
 | `mcp.client.name`, `mcp.client.version` | proposed | the client that sent the request; no convention name exists, so the SDK proposes these upstream. A report uses the same name, not a feedback copy |
+| `mcp.request.size`, `mcp.response.size` | proposed | the size of the message on the wire in bytes (section 6); the RPC conventions record it as `rpc.message.uncompressed_size` on message events |
 | `gen_ai.tool.call.result` | existing | no separate preview attribute |
 | `rpc.status_code` | existing | the conventions renamed `rpc.response.status_code` |
 | metric `gen_ai.feedback.reports` (counter: `gen_ai.feedback.type`, `.category`, `.severity`, `gen_ai.feedback.tool.name`) | proposed | |
@@ -160,6 +161,7 @@ The OpenTelemetry Meter API, with names from the conventions and their advisory 
 - `mcp.server.operation.duration` and `mcp.client.operation.duration` (histogram, s): `mcp.method.name`, `gen_ai.tool.name`, `gen_ai.prompt.name`, `error.type`, `rpc.status_code`, `mcp.protocol.version`, `network.transport`.
 - `mcp.server.session.duration` and `mcp.client.session.duration` for stateful sessions.
 - Proposed: `gen_ai.feedback.reports` (counter, section 4a).
+- Proposed: `mcp.server.request.size`, `mcp.server.response.size`, `mcp.client.request.size` and `mcp.client.response.size` (histogram, By; buckets `[100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000, 250000, 500000, 1000000]`), with the attributes of the duration metrics. The value is the length of the compact UTF-8 JSON of the whole JSON-RPC message, recorded also when content capture is off: a size is not content. The reply of a tool call goes into the context of the model that called it, so the response size by `gen_ai.tool.name` shows which tools cost an agent the most tokens. Bytes, not tokens: the SDK has no tokenizer and must not pull one in, and a byte count holds for every model. The same two values go on the request span as `mcp.request.size` and `mcp.response.size`, so one trace shows the size also when the content attribute is cut. The RPC conventions have `rpc.server.request.size` and `rpc.server.response.size`; the MCP conventions have no size metric yet, so the names are proposed.
 
 Cardinality guard: a method outside the MCP method set becomes `_OTHER`, and so does a tool or prompt name that the server did not register. A client can send any text there.
 

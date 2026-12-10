@@ -40,7 +40,9 @@
     "spans": [],
     "metrics": [],
     "absent_metrics": [
-      "mcp.server.operation.duration"
+      "mcp.server.operation.duration",
+      "mcp.server.request.size",
+      "mcp.server.response.size"
     ]
   }
 }
