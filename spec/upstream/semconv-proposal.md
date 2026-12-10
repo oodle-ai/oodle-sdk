@@ -127,6 +127,42 @@ Attributes: `gen_ai.feedback.type`, `gen_ai.feedback.category`,
 `gen_ai.feedback.severity`, `gen_ai.feedback.tool.name` (bounded to the
 tools the server has, else `_OTHER`).
 
+### Metrics `mcp.server.request.size`, `mcp.server.response.size`, `mcp.client.request.size`, `mcp.client.response.size`
+
+| Name | Instrument | Unit | Description |
+| --- | --- | --- | --- |
+| `mcp.server.request.size` | Histogram | `By` | Size of the MCP request messages as observed on the receiver |
+| `mcp.server.response.size` | Histogram | `By` | Size of the MCP reply messages as observed on the server |
+| `mcp.client.request.size` | Histogram | `By` | Size of the MCP request messages as observed on the sender |
+| `mcp.client.response.size` | Histogram | `By` | Size of the MCP reply messages as observed on the client |
+
+The same attributes as `mcp.server.operation.duration` and
+`mcp.client.operation.duration`. The value is the length in bytes of the
+JSON-RPC message, serialized compactly and encoded as UTF-8. The RPC
+conventions have `rpc.server.request.size`, `rpc.server.response.size`,
+`rpc.client.request.size` and `rpc.client.response.size`; the MCP conventions
+took `mcp.server.operation.duration` from `rpc.server.duration` and have no
+size metric yet.
+
+The reply of a tool call goes into the context of the model that called it.
+A size histogram split by `gen_ai.tool.name` shows which tools cost an agent
+the most tokens, which no duration or count shows. Bytes, not tokens: an
+instrumentation has no tokenizer, and a byte count is the same for every
+model.
+
+### Span attributes `mcp.request.size` and `mcp.response.size`
+
+| Attribute | Type | Requirement level | Stability |
+| --- | --- | --- | --- |
+| `mcp.request.size` | int | Recommended | Development |
+| `mcp.response.size` | int | Recommended | Development |
+
+The same two measures on the request span, so that one trace shows the size
+of each reply also when the content attribute is cut or content capture is
+off. The RPC conventions record this as `rpc.message.uncompressed_size` on a
+`message` event; MCP instrumentations record no message events, and an
+attribute is what a trace query filters on.
+
 ## Why `gen_ai` and not `mcp`
 
 Intent and feedback are properties of an agent's tool call, whatever the
@@ -150,6 +186,10 @@ another RPC, records the same two things. The MCP conventions already reuse
    `mcp.server.operation.duration` metric? Client names are a small set in
    practice, but a client can send any text, so this proposal keeps them on
    spans only.
+6. Should the size metrics measure the JSON-RPC message, as the RPC
+   conventions do, or the `result` of a `tools/call` only, which is what
+   reaches the model? This proposal measures the message: one definition for
+   every method, and the envelope is a few dozen bytes.
 
 ## Reference implementation
 

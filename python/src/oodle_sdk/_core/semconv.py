@@ -81,6 +81,31 @@ METRIC_GEN_AI_FEEDBACK_REPORTS: Final = "gen_ai.feedback.reports"
 MCP_RESOURCE_CONTENTS: Final = "mcp.resource.contents"
 MCP_CLIENT_NAME: Final = "mcp.client.name"
 MCP_CLIENT_VERSION: Final = "mcp.client.version"
+MCP_REQUEST_SIZE: Final = "mcp.request.size"
+MCP_RESPONSE_SIZE: Final = "mcp.response.size"
+METRIC_SERVER_REQUEST_SIZE: Final = "mcp.server.request.size"
+METRIC_SERVER_RESPONSE_SIZE: Final = "mcp.server.response.size"
+METRIC_CLIENT_REQUEST_SIZE: Final = "mcp.client.request.size"
+METRIC_CLIENT_RESPONSE_SIZE: Final = "mcp.client.response.size"
+
+# Advisory bucket boundaries of the size histograms, in bytes. A tool reply
+# runs from a few hundred bytes to a megabyte; the duration buckets would
+# put every reply in the last bucket.
+SIZE_BUCKETS: Final = (
+    100,
+    250,
+    500,
+    1_000,
+    2_500,
+    5_000,
+    10_000,
+    25_000,
+    50_000,
+    100_000,
+    250_000,
+    500_000,
+    1_000_000,
+)
 
 FEEDBACK_TYPE_BUG: Final = "bug"
 FEEDBACK_TYPE_FEATURE_REQUEST: Final = "feature_request"
@@ -105,11 +130,24 @@ PROPOSED: Final = frozenset(
         MCP_RESOURCE_CONTENTS,
         MCP_CLIENT_NAME,
         MCP_CLIENT_VERSION,
+        MCP_REQUEST_SIZE,
+        MCP_RESPONSE_SIZE,
+        METRIC_SERVER_REQUEST_SIZE,
+        METRIC_SERVER_RESPONSE_SIZE,
+        METRIC_CLIENT_REQUEST_SIZE,
+        METRIC_CLIENT_RESPONSE_SIZE,
     }
 )
 # The proposed names that are signals, not span attributes.
 PROPOSED_SIGNALS: Final = frozenset(
-    {EVENT_GEN_AI_FEEDBACK, METRIC_GEN_AI_FEEDBACK_REPORTS}
+    {
+        EVENT_GEN_AI_FEEDBACK,
+        METRIC_GEN_AI_FEEDBACK_REPORTS,
+        METRIC_SERVER_REQUEST_SIZE,
+        METRIC_SERVER_RESPONSE_SIZE,
+        METRIC_CLIENT_REQUEST_SIZE,
+        METRIC_CLIENT_RESPONSE_SIZE,
+    }
 )
 
 # Every span attribute the SDK itself sets. A domain attribute with one of
@@ -244,8 +282,10 @@ __all__ = [
     "MCP_CLIENT_VERSION",
     "MCP_METHOD_NAME",
     "MCP_PROTOCOL_VERSION",
+    "MCP_REQUEST_SIZE",
     "MCP_RESOURCE_CONTENTS",
     "MCP_RESOURCE_URI",
+    "MCP_RESPONSE_SIZE",
     "MCP_SESSION_ID",
     "META_CLIENT_INFO",
     "META_PROTOCOL_VERSION",
@@ -257,9 +297,13 @@ __all__ = [
     "METHOD_TOOLS_CALL",
     "METHOD_TOOLS_LIST",
     "METRIC_CLIENT_OPERATION_DURATION",
+    "METRIC_CLIENT_REQUEST_SIZE",
+    "METRIC_CLIENT_RESPONSE_SIZE",
     "METRIC_CLIENT_SESSION_DURATION",
     "METRIC_GEN_AI_FEEDBACK_REPORTS",
     "METRIC_SERVER_OPERATION_DURATION",
+    "METRIC_SERVER_REQUEST_SIZE",
+    "METRIC_SERVER_RESPONSE_SIZE",
     "METRIC_SERVER_SESSION_DURATION",
     "NETWORK_PROTOCOL_NAME",
     "NETWORK_PROTOCOL_VERSION",
@@ -275,6 +319,7 @@ __all__ = [
     "SDK_SPAN_ATTRIBUTES",
     "SERVER_ADDRESS",
     "SERVER_PORT",
+    "SIZE_BUCKETS",
     "TOOL_ERROR",
     "TRANSPORT_PIPE",
     "TRANSPORT_TCP",

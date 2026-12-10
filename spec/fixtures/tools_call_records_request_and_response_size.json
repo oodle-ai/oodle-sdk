@@ -1,0 +1,170 @@
+{
+  "$schema": "./fixture.schema.json",
+  "name": "tools_call_records_request_and_response_size",
+  "description": "The server measures the request as received (with the intent and the _meta the handler does not see) and the reply as the client sees it, in bytes of the compact UTF-8 JSON of the whole message: the two-byte characters count twice. Both sizes go on the span and on the size histograms with the attributes of the duration metric, also with content capture off: a size is not content.",
+  "side": "server",
+  "config": {
+    "capture_content": false
+  },
+  "transport": {
+    "kind": "streamable_http",
+    "http": {
+      "headers": {
+        "mcp-protocol-version": "2025-11-25"
+      },
+      "http_version": "1.1"
+    }
+  },
+  "server": {
+    "tools": [
+      {
+        "name": "get_weather",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "location": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "location"
+          ],
+          "additionalProperties": false
+        }
+      }
+    ]
+  },
+  "exchange": [
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 7,
+        "method": "tools/call",
+        "params": {
+          "name": "get_weather",
+          "arguments": {
+            "location": "Zürich",
+            "intent": "plan a trip"
+          },
+          "_meta": {
+            "traceparent": "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"
+          }
+        }
+      },
+      "reply": {
+        "jsonrpc": "2.0",
+        "id": 7,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Sunny, 21°C"
+            }
+          ],
+          "isError": false
+        }
+      }
+    }
+  ],
+  "expect": {
+    "handler_requests": [
+      {
+        "jsonrpc": "2.0",
+        "id": 7,
+        "method": "tools/call",
+        "params": {
+          "name": "get_weather",
+          "arguments": {
+            "location": "Zürich",
+            "intent": {
+              "$absent": true
+            }
+          }
+        }
+      }
+    ],
+    "replies": [
+      {
+        "jsonrpc": "2.0",
+        "id": 7,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Sunny, 21°C"
+            }
+          ],
+          "isError": false
+        }
+      }
+    ],
+    "spans": [
+      {
+        "name": "tools/call get_weather",
+        "kind": "SERVER",
+        "status": {
+          "code": "UNSET"
+        },
+        "parent": "meta",
+        "trace_id": "0af7651916cd43dd8448eb211c80319c",
+        "links": [],
+        "attributes": {
+          "mcp.method.name": "tools/call",
+          "gen_ai.operation.name": "execute_tool",
+          "gen_ai.tool.name": "get_weather",
+          "gen_ai.tool.call.intent": "plan a trip",
+          "mcp.request.size": 218,
+          "mcp.response.size": 101
+        },
+        "absent_attributes": [
+          "gen_ai.tool.call.arguments",
+          "gen_ai.tool.call.result",
+          "error.type"
+        ]
+      }
+    ],
+    "metrics": [
+      {
+        "name": "mcp.server.operation.duration",
+        "attributes": {
+          "mcp.method.name": "tools/call",
+          "gen_ai.tool.name": "get_weather",
+          "mcp.protocol.version": "2025-11-25",
+          "network.transport": "tcp",
+          "gen_ai.operation.name": "execute_tool",
+          "network.protocol.name": "http",
+          "network.protocol.version": "1.1"
+        },
+        "count": 1
+      },
+      {
+        "name": "mcp.server.request.size",
+        "attributes": {
+          "mcp.method.name": "tools/call",
+          "gen_ai.tool.name": "get_weather",
+          "mcp.protocol.version": "2025-11-25",
+          "network.transport": "tcp",
+          "gen_ai.operation.name": "execute_tool",
+          "network.protocol.name": "http",
+          "network.protocol.version": "1.1"
+        },
+        "count": 1,
+        "sum": 218
+      },
+      {
+        "name": "mcp.server.response.size",
+        "attributes": {
+          "mcp.method.name": "tools/call",
+          "gen_ai.tool.name": "get_weather",
+          "mcp.protocol.version": "2025-11-25",
+          "network.transport": "tcp",
+          "gen_ai.operation.name": "execute_tool",
+          "network.protocol.name": "http",
+          "network.protocol.version": "1.1"
+        },
+        "count": 1,
+        "sum": 101
+      }
+    ]
+  }
+}

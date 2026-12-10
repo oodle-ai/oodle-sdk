@@ -20,6 +20,10 @@ export class Instruments {
   private clientDurationInstrument: Histogram | undefined;
   private serverSessionInstrument: Histogram | undefined;
   private clientSessionInstrument: Histogram | undefined;
+  private serverRequestSizeInstrument: Histogram | undefined;
+  private serverResponseSizeInstrument: Histogram | undefined;
+  private clientRequestSizeInstrument: Histogram | undefined;
+  private clientResponseSizeInstrument: Histogram | undefined;
   private feedbackInstrument: Counter | undefined;
 
   constructor(provider: MeterProvider | undefined) {
@@ -31,6 +35,14 @@ export class Instruments {
       unit: "s",
       description,
       advice: { explicitBucketBoundaries: [...semconv.DURATION_BUCKETS] },
+    });
+  }
+
+  private sizeHistogram(name: string, description: string): Histogram {
+    return this.meter.createHistogram(name, {
+      unit: "By",
+      description,
+      advice: { explicitBucketBoundaries: [...semconv.SIZE_BUCKETS] },
     });
   }
 
@@ -64,6 +76,38 @@ export class Instruments {
       "The duration of the MCP session as observed on the MCP client",
     );
     return this.clientSessionInstrument;
+  }
+
+  get serverRequestSize(): Histogram {
+    this.serverRequestSizeInstrument ??= this.sizeHistogram(
+      semconv.METRIC_SERVER_REQUEST_SIZE,
+      "Size of the MCP request messages as observed on the receiver",
+    );
+    return this.serverRequestSizeInstrument;
+  }
+
+  get serverResponseSize(): Histogram {
+    this.serverResponseSizeInstrument ??= this.sizeHistogram(
+      semconv.METRIC_SERVER_RESPONSE_SIZE,
+      "Size of the MCP reply messages as observed on the server",
+    );
+    return this.serverResponseSizeInstrument;
+  }
+
+  get clientRequestSize(): Histogram {
+    this.clientRequestSizeInstrument ??= this.sizeHistogram(
+      semconv.METRIC_CLIENT_REQUEST_SIZE,
+      "Size of the MCP request messages as observed on the sender",
+    );
+    return this.clientRequestSizeInstrument;
+  }
+
+  get clientResponseSize(): Histogram {
+    this.clientResponseSizeInstrument ??= this.sizeHistogram(
+      semconv.METRIC_CLIENT_RESPONSE_SIZE,
+      "Size of the MCP reply messages as observed on the client",
+    );
+    return this.clientResponseSizeInstrument;
   }
 
   get feedbackReports(): Counter {

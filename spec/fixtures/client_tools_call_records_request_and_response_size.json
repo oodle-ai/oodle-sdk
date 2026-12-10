@@ -1,0 +1,144 @@
+{
+  "$schema": "./fixture.schema.json",
+  "name": "client_tools_call_records_request_and_response_size",
+  "description": "The client measures the request as it goes on the wire, with the _meta the SDK injected (a traceparent has a fixed length, so the size is the same for every span id), and the reply as received, in bytes of the compact UTF-8 JSON of the whole message. Both sizes go on the span and on the size histograms with the attributes of the duration metric, including the server address and port.",
+  "side": "client",
+  "transport": {
+    "kind": "streamable_http",
+    "http": {
+      "url": "https://mcp.example.com:8443/mcp",
+      "headers": {}
+    }
+  },
+  "ambient": {
+    "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+  },
+  "exchange": [
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/call",
+        "params": {
+          "name": "get_weather",
+          "arguments": {
+            "location": "Zürich"
+          }
+        }
+      },
+      "reply": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Sunny, 21°C"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "expect": {
+    "sent_requests": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/call",
+        "params": {
+          "name": "get_weather",
+          "arguments": {
+            "location": "Zürich"
+          },
+          "_meta": {
+            "traceparent": {
+              "$traceparentOf": "tools/call get_weather"
+            }
+          }
+        }
+      }
+    ],
+    "replies": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Sunny, 21°C"
+            }
+          ]
+        }
+      }
+    ],
+    "spans": [
+      {
+        "name": "tools/call get_weather",
+        "kind": "CLIENT",
+        "status": {
+          "code": "UNSET"
+        },
+        "parent": "ambient",
+        "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736",
+        "links": [],
+        "attributes": {
+          "mcp.method.name": "tools/call",
+          "gen_ai.operation.name": "execute_tool",
+          "gen_ai.tool.name": "get_weather",
+          "mcp.request.size": 195,
+          "mcp.response.size": 85,
+          "server.address": "mcp.example.com",
+          "server.port": 8443
+        },
+        "absent_attributes": [
+          "error.type"
+        ]
+      }
+    ],
+    "metrics": [
+      {
+        "name": "mcp.client.operation.duration",
+        "attributes": {
+          "mcp.method.name": "tools/call",
+          "gen_ai.tool.name": "get_weather",
+          "network.transport": "tcp",
+          "server.address": "mcp.example.com",
+          "server.port": 8443,
+          "gen_ai.operation.name": "execute_tool",
+          "network.protocol.name": "http"
+        },
+        "count": 1
+      },
+      {
+        "name": "mcp.client.request.size",
+        "attributes": {
+          "mcp.method.name": "tools/call",
+          "gen_ai.tool.name": "get_weather",
+          "network.transport": "tcp",
+          "server.address": "mcp.example.com",
+          "server.port": 8443,
+          "gen_ai.operation.name": "execute_tool",
+          "network.protocol.name": "http"
+        },
+        "count": 1,
+        "sum": 195
+      },
+      {
+        "name": "mcp.client.response.size",
+        "attributes": {
+          "mcp.method.name": "tools/call",
+          "gen_ai.tool.name": "get_weather",
+          "network.transport": "tcp",
+          "server.address": "mcp.example.com",
+          "server.port": 8443,
+          "gen_ai.operation.name": "execute_tool",
+          "network.protocol.name": "http"
+        },
+        "count": 1,
+        "sum": 85
+      }
+    ]
+  }
+}

@@ -149,6 +149,12 @@ OTEL_SERVICE_NAME=weather-mcp \
   `mcp.server.session.duration` and `mcp.client.session.duration`, with a
   cardinality guard: a tool name the server did not register becomes
   `_OTHER` on the metric, and stays as it is on the span.
+- Metrics `mcp.server.request.size`, `mcp.server.response.size`,
+  `mcp.client.request.size` and `mcp.client.response.size` (bytes of each
+  JSON-RPC message, proposed): the response size by tool shows which tools
+  fill an agent's context the most. The same values are on each span as
+  `mcp.request.size` and `mcp.response.size`, also when content capture is
+  off.
 - **Intent:** every tool gets an optional `intent` argument ("why you call
   this"). The SDK removes it before the handler runs and records it as
   `gen_ai.tool.call.intent`. Grouped intents show what users try to do
@@ -247,6 +253,8 @@ upstream rename is one change.
 | `client.address`, `user_agent.original` | server, HTTP | semconv | The caller: the first hop of `X-Forwarded-For`, then `Forwarded`, then the peer. |
 | `server.address`, `server.port` | client, HTTP | semconv | The server URL. |
 | `mcp.client.name`, `mcp.client.version` | server | **proposed** | From `initialize` or `_meta`, then the first `User-Agent` product. |
+| `mcp.request.size`, `mcp.response.size` | server, client | **proposed** | Bytes of the request and of the reply, as compact UTF-8 JSON. Also with content capture off. |
+| `mcp.server.request.size`, `mcp.server.response.size`, `mcp.client.request.size`, `mcp.client.response.size` | histograms (By) | **proposed** | The same two sizes, with the attributes of the duration metrics. |
 | `gen_ai.feedback.id`, `.type`, `.category`, `.severity`, `.summary`, `.tool.name`, `.tool.call.arguments`, `.actual`, `.expected`, `.proposal`, `.workaround`, `.model` | feedback spans | **proposed** | One report; `type` is `bug` or `feature_request`. |
 | `gen_ai.feedback` | span event | **proposed** | One event per report, with the attributes above. |
 | `gen_ai.feedback.reports` | counter | **proposed** | By `type`, `category`, `severity` and the guarded `tool.name`. |

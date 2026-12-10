@@ -8,7 +8,8 @@ is [`@oodle-ai/sdk`](https://www.npmjs.com/package/@oodle-ai/sdk).
 - One `SERVER` span per request and one `CLIENT` span per call, named and
   labeled by the
   [OpenTelemetry GenAI conventions for MCP](https://github.com/open-telemetry/semantic-conventions-genai/blob/main/docs/gen-ai/mcp.md),
-  and the `mcp.*.operation.duration` and `mcp.*.session.duration` metrics.
+  and the `mcp.*.operation.duration`, `mcp.*.session.duration`,
+  `mcp.*.request.size` and `mcp.*.response.size` metrics.
 - Trace context from the client to the server in `params._meta`: an agent's
   prompt and every tool call it makes are one trace, also over stdio.
 - An optional `intent` argument on each tool (`gen_ai.tool.call.intent`) and

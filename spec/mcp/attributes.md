@@ -65,6 +65,8 @@ when `trace_notifications` is on.
 | `user_agent.original` | Recommended: HTTP | string | semconv | The `User-Agent` header. | |
 | `mcp.client.name` | Recommended | string | proposed | See [Client identity](#7-client-identity). | |
 | `mcp.client.version` | Recommended | string | proposed | See [Client identity](#7-client-identity). | |
+| `mcp.request.size` | Recommended | int | proposed | The [size](#message-size) of the request message as the server received it. | Set also when content capture is off: a size is not content. |
+| `mcp.response.size` | Recommended: a reply was sent | int | proposed | The [size](#message-size) of the reply as the client sees it, after the SDK's own changes to it (the listing, the instructions, the bug hint). | Absent for a notification and when the handler raised. |
 | domain attributes | as configured | string, int, float, bool | host application | See [Domain attributes](#9-domain-attributes). | Never a name the SDK set. |
 
 ## 2. Client span
@@ -99,6 +101,8 @@ when `trace_notifications` is on.
 | `network.protocol.version` | Recommended: HTTP, when the HTTP client exposes it | string | semconv | | |
 | `server.address` | Recommended: HTTP | string | semconv | The host of the server URL. | |
 | `server.port` | Recommended: HTTP, when `server.address` is set | int | semconv | The port of the server URL, or the scheme default. | |
+| `mcp.request.size` | Recommended | int | proposed | The [size](#message-size) of the request as it goes on the wire, with the `_meta` the SDK injected. | Set also when content capture is off. |
+| `mcp.response.size` | Recommended: a reply came back | int | proposed | The [size](#message-size) of the reply as received. | Absent for a notification and when the transport failed. |
 | domain attributes | as configured | | host application | `attributes` and an `attributes_provider` that gets the outgoing request. | |
 
 ## 3. The `execute_tool` helper span and the feedback span
@@ -204,9 +208,11 @@ itself.
 
 ## 5. Metrics
 
-All histograms use the advisory bucket boundaries of the conventions:
-`[0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 120, 300]`, unit
-`s`. Every metric attribute that a client can choose passes the
+The duration histograms use the advisory bucket boundaries of the
+conventions: `[0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 120,
+300]`, unit `s`. The size histograms use `[100, 250, 500, 1000, 2500, 5000,
+10000, 25000, 50000, 100000, 250000, 500000, 1000000]`, unit `By`. Every
+metric attribute that a client can choose passes the
 [cardinality guard](#10-cardinality-guard); the table marks those with
 *guarded*. Domain attributes reach a metric only through the
 `metric_attributes` allowlist (section 9).
@@ -238,6 +244,27 @@ on it here: a URI is one series for each resource.
 The same attributes as the server metric, plus `server.address` and
 `server.port` on HTTP. `error.type` and `rpc.status_code` follow the client
 row of section 4, so every JSON-RPC error code is an error here.
+
+### `mcp.server.request.size` and `mcp.server.response.size` (histogram, By; proposed)
+
+Recorded with the duration, with the same attributes as
+`mcp.server.operation.duration`. `mcp.server.request.size` is recorded once
+for each message the server span covers; `mcp.server.response.size` once for
+each reply the server sends, so not for a notification and not when the
+handler raised. The values are the `mcp.request.size` and `mcp.response.size`
+of the span. Recorded also when content capture is off.
+
+The reason for the metric: the reply of a tool call goes into the context of
+the model that called it, so the size of the replies, split by
+`gen_ai.tool.name`, shows which tools cost the agent the most tokens. The
+unit is bytes, not tokens: the SDK has no tokenizer and must not pull one in,
+and a byte count is the same for every model.
+
+### `mcp.client.request.size` and `mcp.client.response.size` (histogram, By; proposed)
+
+The same, as observed on the client, with the attributes of
+`mcp.client.operation.duration`. `mcp.client.response.size` is not recorded
+when the transport failed before a reply came back.
 
 ### `mcp.server.session.duration` and `mcp.client.session.duration` (histogram, s; semconv)
 
@@ -301,6 +328,17 @@ between tokens and with non-ASCII characters kept as they are
 (Python writes `1.0`, JavaScript writes `1`; `NaN` is `NaN` in Python and
 `null` in JavaScript), so a fixture that compares an exact string uses ASCII
 text and integers only.
+
+### Message size
+
+`mcp.request.size` and `mcp.response.size` are the length in bytes of the
+whole JSON-RPC message (the `jsonrpc`, `id`, `method` and `params` or `result`
+or `error` members), serialized compactly as in [Encoding](#encoding) and
+encoded as UTF-8, before any redaction or cut. A non-ASCII character counts
+its UTF-8 bytes, so the size is not the character count of the content
+attribute. The size is of the SDK's own serialization of the message, so the
+bytes a transport sends can differ from it by whitespace and framing; it is
+not the HTTP body size. A batch is measured one message at a time.
 
 ### Limits
 
@@ -469,6 +507,12 @@ change. The draft upstream issue is
 | `mcp.resource.contents` | span attribute | `mcp.resource.uri`; the draft proposes it beside `gen_ai.tool.call.result` |
 | `mcp.client.name` | span attribute | `mcp.session.id`; the `name` of the MCP `clientInfo` |
 | `mcp.client.version` | span attribute | `mcp.client.name`; the `version` of the MCP `clientInfo` |
+| `mcp.request.size` | span attribute | `rpc.message.uncompressed_size` holds the same measure as an event attribute in the RPC conventions |
+| `mcp.response.size` | span attribute | `mcp.request.size` |
+| `mcp.server.request.size` | histogram | `mcp.server.operation.duration`; the RPC conventions have `rpc.server.request.size` |
+| `mcp.server.response.size` | histogram | `mcp.server.operation.duration`; the RPC conventions have `rpc.server.response.size` |
+| `mcp.client.request.size` | histogram | `mcp.client.operation.duration`; the RPC conventions have `rpc.client.request.size` |
+| `mcp.client.response.size` | histogram | `mcp.client.operation.duration`; the RPC conventions have `rpc.client.response.size` |
 
 ### Hosts with names of their own
 

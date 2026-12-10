@@ -20,6 +20,16 @@ own version; a line names the package it affects.
 
 ### Added
 
+- spec, python, typescript: the size histograms `mcp.server.request.size`,
+  `mcp.server.response.size`, `mcp.client.request.size` and
+  `mcp.client.response.size` (bytes of the compact UTF-8 JSON of each
+  JSON-RPC message, with the attributes of the duration metrics, recorded
+  also when content capture is off), and the span attributes
+  `mcp.request.size` and `mcp.response.size` with the same values. The
+  response size by `gen_ai.tool.name` shows which tools fill an agent's
+  context the most. All six names are proposed; the draft upstream proposal
+  includes them. A fixture can assert a histogram's `sum`.
+
 - spec: the language-neutral MCP contract: `spec/mcp/attributes.md` (every
   attribute with its source, `semconv` or `proposed`, and the domain
   attribute options), `spec/mcp/intent.md`, `spec/mcp/feedback.schema.json`,

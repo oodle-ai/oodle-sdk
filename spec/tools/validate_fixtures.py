@@ -66,6 +66,12 @@ PROPOSED_PREFIXES = (
     "mcp.resource.contents",
     "mcp.client.name",
     "mcp.client.version",
+    "mcp.request.size",
+    "mcp.response.size",
+    "mcp.server.request.size",
+    "mcp.server.response.size",
+    "mcp.client.request.size",
+    "mcp.client.response.size",
 )
 
 RULE_ID = re.compile(r"^P[1-9][0-9]*$")
