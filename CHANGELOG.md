@@ -20,6 +20,12 @@ own version; a line names the package it affects.
 
 ### Added
 
+- spec, python, typescript: `mcp.client.name` on the server duration and
+  size metrics, so a dashboard splits calls, failures and latency by the
+  coding agent that called without reading spans. The value passes a
+  cardinality guard: the first 20 distinct names a process records keep
+  their value, and later names are `_OTHER`. The client metrics do not get
+  it, and neither metric gets `mcp.client.version`.
 - spec, python, typescript: the size histograms `mcp.server.request.size`,
   `mcp.server.response.size`, `mcp.client.request.size` and
   `mcp.client.response.size` (bytes of the compact UTF-8 JSON of each

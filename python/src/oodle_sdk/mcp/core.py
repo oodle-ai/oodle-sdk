@@ -67,7 +67,7 @@ from oodle_sdk.mcp.message import (
     params_of,
     request_id,
 )
-from oodle_sdk.mcp.metrics import Instruments, guard, metric_attributes
+from oodle_sdk.mcp.metrics import ClientNames, Instruments, guard, metric_attributes
 
 TRACER_NAME = "oodle_sdk.mcp"
 
@@ -541,6 +541,7 @@ class ServerCore(_CoreBase):
     ) -> None:
         super().__init__(config, tracer_provider, meter_provider)
         self.registry = registry or ServerRegistry()
+        self.client_names = ClientNames()
 
     # -- receive ---------------------------------------------------------------
 
@@ -978,6 +979,9 @@ class ServerCore(_CoreBase):
         )
         attrs.pop(semconv.SERVER_ADDRESS, None)
         attrs.pop(semconv.SERVER_PORT, None)
+        client = op.facts.attributes.get(semconv.MCP_CLIENT_NAME)
+        if isinstance(client, str) and client:
+            attrs[semconv.MCP_CLIENT_NAME] = self.client_names.admit(client)
         self.instruments.server_duration.record(seconds, attrs)
         if op.request_size is not None:
             self.instruments.server_request_size.record(op.request_size, attrs)
