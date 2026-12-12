@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import threading
 from collections.abc import Container
 from typing import Any
 
@@ -139,6 +140,36 @@ def guard(value: str | None, known: Container[str] | None) -> str | None:
     if value is None or known is None:
         return value
     return value if value in known else semconv.OTHER
+
+
+# How many client names a server keeps as metric values. A client chooses
+# its own name, so the names are not a known set; the first ones a process
+# sees are the coding agents that call it, and later names go to _OTHER so a
+# stream of made-up names cannot make a series for each.
+MAX_CLIENT_NAMES = 20
+
+
+class ClientNames:
+    """The client names a server keeps on its metrics (spec section 10)."""
+
+    __slots__ = ("_limit", "_lock", "_names")
+
+    def __init__(self, limit: int = MAX_CLIENT_NAMES) -> None:
+        self._limit = limit
+        self._lock = threading.Lock()
+        self._names: set[str] = set()
+
+    def admit(self, name: str) -> str:
+        """The name, when it is one of the first ``limit`` names; else _OTHER."""
+        if name in self._names:
+            return name
+        with self._lock:
+            if name in self._names:
+                return name
+            if len(self._names) >= self._limit:
+                return semconv.OTHER
+            self._names.add(name)
+            return name
 
 
 def metric_attributes(

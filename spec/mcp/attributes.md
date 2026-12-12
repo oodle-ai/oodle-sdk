@@ -234,6 +234,7 @@ duration. Also recorded for notifications when they are traced.
 | `network.transport` | Recommended | |
 | `network.protocol.name` | Recommended: HTTP | constant `http` |
 | `network.protocol.version` | Recommended: HTTP, when known | `1.1` or `2` |
+| `mcp.client.name` | Recommended: the span has it | guarded (section 10). The coding agent that called, so a dashboard can split calls, failures and latency by agent without reading spans. Not `mcp.client.version`: a version is a new series on each client release. |
 | keys in `metric_attributes` | as configured | host application |
 
 `mcp.resource.uri` is Opt-In on this metric in the conventions and never goes
@@ -241,7 +242,8 @@ on it here: a URI is one series for each resource.
 
 ### `mcp.client.operation.duration` (histogram, s; semconv)
 
-The same attributes as the server metric, plus `server.address` and
+The same attributes as the server metric, except `mcp.client.name` (the
+client is the process itself), plus `server.address` and
 `server.port` on HTTP. `error.type` and `rpc.status_code` follow the client
 row of section 4, so every JSON-RPC error code is an error here.
 
@@ -474,6 +476,7 @@ is what a person needs to see.
 | `mcp.method.name` | The well-known values of `mcp.method.name` in the conventions. | `_OTHER` |
 | `gen_ai.tool.name`, `gen_ai.feedback.tool.name` | Server: the tools the server has registered at the time of the call, plus the feedback tools. When the SDK cannot read the registered tools (zero-code mode on a low-level server, a server whose listing is only asynchronous), it learns them from the server's own `tools/list` replies; before the first listing, every name passes. Client: the names from the last `tools/list` result on the session; before any listing, every name passes. | `_OTHER` |
 | `gen_ai.prompt.name` | Server: the registered prompts, or the names learned from the server's `prompts/list` replies. Client: the last `prompts/list` result; before any listing, every name passes. | `_OTHER` |
+| `mcp.client.name` | Server only: the first 20 distinct names the process records. A client chooses its own name, so there is no registered set; the agents that call a server are few, and a stream of made-up names stops at 20 series. | `_OTHER` |
 
 `_OTHER` is the fallback value the conventions define for `error.type`; the
 SDK uses the same token for the other guarded attributes so that one query

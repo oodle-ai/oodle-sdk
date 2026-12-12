@@ -69,7 +69,7 @@ import {
   type SessionState,
   type TransportInfo,
 } from "./message.js";
-import { guard, Instruments, metricAttributes } from "./metrics.js";
+import { ClientNames, guard, Instruments, metricAttributes } from "./metrics.js";
 
 export const TRACER_NAME = "oodle_sdk.mcp";
 
@@ -633,6 +633,7 @@ export type { CoreBase };
 /** The server side of the MCP module. */
 export class ServerCore extends CoreBase {
   readonly registry: ServerRegistry;
+  readonly clientNames = new ClientNames();
 
   constructor(
     config?: McpConfig | Settings,
@@ -951,6 +952,10 @@ export class ServerCore extends CoreBase {
     });
     delete attrs[semconv.SERVER_ADDRESS];
     delete attrs[semconv.SERVER_PORT];
+    const client = op.facts.attributes[semconv.MCP_CLIENT_NAME];
+    if (typeof client === "string" && client !== "") {
+      attrs[semconv.MCP_CLIENT_NAME] = this.clientNames.admit(client);
+    }
     this.instruments.serverDuration.record(seconds, attrs);
     if (op.requestSize !== undefined) {
       this.instruments.serverRequestSize.record(op.requestSize, attrs);

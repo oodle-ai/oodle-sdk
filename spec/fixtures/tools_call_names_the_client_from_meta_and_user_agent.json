@@ -116,7 +116,8 @@
           "mcp.protocol.version": "2026-07-28",
           "network.transport": "tcp",
           "network.protocol.name": "http",
-          "network.protocol.version": "1.1"
+          "network.protocol.version": "1.1",
+          "mcp.client.name": "cursor"
         },
         "count": 1
       },
@@ -127,7 +128,8 @@
           "mcp.protocol.version": "2025-11-25",
           "network.transport": "tcp",
           "network.protocol.name": "http",
-          "network.protocol.version": "1.1"
+          "network.protocol.version": "1.1",
+          "mcp.client.name": "claude-code"
         },
         "count": 1
       }

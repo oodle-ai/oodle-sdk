@@ -174,7 +174,8 @@
           "network.transport": "tcp",
           "gen_ai.operation.name": "execute_tool",
           "network.protocol.name": "http",
-          "network.protocol.version": "1.1"
+          "network.protocol.version": "1.1",
+          "mcp.client.name": "claude-code"
         },
         "count": 1
       },

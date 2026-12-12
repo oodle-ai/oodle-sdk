@@ -100,7 +100,8 @@
           "mcp.protocol.version": "2025-06-18",
           "network.transport": "tcp",
           "network.protocol.name": "http",
-          "network.protocol.version": "2"
+          "network.protocol.version": "2",
+          "mcp.client.name": "cursor"
         },
         "count": 1
       },
@@ -111,7 +112,8 @@
           "mcp.protocol.version": "2025-06-18",
           "network.transport": "tcp",
           "network.protocol.name": "http",
-          "network.protocol.version": "2"
+          "network.protocol.version": "2",
+          "mcp.client.name": "cursor"
         },
         "count": 1
       }

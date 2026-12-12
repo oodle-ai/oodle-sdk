@@ -123,6 +123,33 @@ export class Instruments {
 }
 
 /**
+ * How many client names a server keeps as metric values. A client chooses
+ * its own name, so the names are not a known set; the first ones a process
+ * sees are the coding agents that call it, and later names go to _OTHER so a
+ * stream of made-up names cannot make a series for each.
+ */
+export const MAX_CLIENT_NAMES = 20;
+
+/** The client names a server keeps on its metrics (spec section 10). */
+export class ClientNames {
+  private readonly names = new Set<string>();
+
+  constructor(private readonly limit: number = MAX_CLIENT_NAMES) {}
+
+  /** The name, when it is one of the first `limit` names; else _OTHER. */
+  admit(name: string): string {
+    if (this.names.has(name)) {
+      return name;
+    }
+    if (this.names.size >= this.limit) {
+      return semconv.OTHER;
+    }
+    this.names.add(name);
+    return name;
+  }
+}
+
+/**
  * Keep a value the server knows; replace any other with _OTHER.
  *
  * `known` is undefined when the set is not known yet (a client before its
