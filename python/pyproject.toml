@@ -26,9 +26,12 @@ classifiers = [
 # Runtime dependencies are the OpenTelemetry API and the instrumentation
 # base only. The MCP libraries are optional: a server author already has
 # one, and the SDK must not choose it for them.
+# The API floor is the first release whose `create_histogram` takes the
+# bucket advisory the SDK gives its histograms; an older API rejects the
+# argument. The instrumentation floor is the release that pairs with it.
 dependencies = [
-  "opentelemetry-api>=1.26",
-  "opentelemetry-instrumentation>=0.47b0",
+  "opentelemetry-api>=1.30",
+  "opentelemetry-instrumentation>=0.51b0",
 ]
 
 # The lowest mcp release is the lowest 1.x that imports on the pydantic
@@ -53,13 +56,13 @@ oodle_mcp = "oodle_sdk.mcp.instrumentor:McpInstrumentor"
 dev = [
   "pytest>=8.3",
   "pytest-asyncio>=0.24",
-  "opentelemetry-sdk>=1.26",
+  "opentelemetry-sdk>=1.30",
   "ruff>=0.8",
   "mypy>=1.13",
   "pyright>=1.1.390",
-  "opentelemetry-distro>=0.47b0",
+  "opentelemetry-distro>=0.51b0",
   # The live P4 test: an HTTP client span under the server span.
-  "opentelemetry-instrumentation-httpx>=0.47b0",
+  "opentelemetry-instrumentation-httpx>=0.51b0",
 ]
 
 [tool.hatch.build.targets.wheel]

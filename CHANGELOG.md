@@ -17,6 +17,11 @@ own version; a line names the package it affects.
 - spec: `mcp.client.name` and `mcp.client.version` are marked proposed, not
   semconv: the MCP conventions have no such attributes. The SDK records the
   same names as before, and the draft upstream proposal now includes them.
+- python: the lowest OpenTelemetry is `opentelemetry-api` 1.30 and
+  `opentelemetry-instrumentation` 0.51b0 (was 1.26 and 0.47b0). The SDK gives
+  its histograms a bucket advisory, which `create_histogram` takes from 1.30
+  only; on 1.26 to 1.29 the SDK did not import. CI now runs the fixture suite
+  on the lowest releases.
 
 ### Added
 
