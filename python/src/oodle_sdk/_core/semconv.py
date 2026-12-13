@@ -18,6 +18,7 @@ CLIENT_ADDRESS: Final = "client.address"
 SERVER_ADDRESS: Final = "server.address"
 SERVER_PORT: Final = "server.port"
 USER_AGENT_ORIGINAL: Final = "user_agent.original"
+SERVICE_INSTANCE_ID: Final = "service.instance.id"
 NETWORK_TRANSPORT: Final = "network.transport"
 NETWORK_PROTOCOL_NAME: Final = "network.protocol.name"
 NETWORK_PROTOCOL_VERSION: Final = "network.protocol.version"
@@ -319,6 +320,7 @@ __all__ = [
     "SDK_SPAN_ATTRIBUTES",
     "SERVER_ADDRESS",
     "SERVER_PORT",
+    "SERVICE_INSTANCE_ID",
     "SIZE_BUCKETS",
     "TOOL_ERROR",
     "TRANSPORT_PIPE",

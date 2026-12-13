@@ -20,6 +20,12 @@ own version; a line names the package it affects.
 
 ### Added
 
+- spec, python, typescript: every metric point carries
+  `service.instance.id` (a random UUID v4 for the process, new after a
+  fork in Python) when the resource of the MeterProvider has none. Replicas
+  of one service that exported the same resource wrote the same cumulative
+  series, so a backend read their counts as resets and showed wrong counts
+  and latency. A resource that names the process already gets no change.
 - spec, python, typescript: `mcp.client.name` on the server duration and
   size metrics, so a dashboard splits calls, failures and latency by the
   coding agent that called without reading spans. The value passes a

@@ -217,6 +217,32 @@ metric attribute that a client can choose passes the
 *guarded*. Domain attributes reach a metric only through the
 `metric_attributes` allowlist (section 9).
 
+### Process identity
+
+A metric series is one resource, one scope and one set of point
+attributes. Replicas of one service that export the same resource write
+the same series, and a backend reads their cumulative values one after
+the other as resets: the counts and the buckets are wrong. The resource
+attribute `service.instance.id` keeps the replicas apart, and the
+OpenTelemetry SDKs do not all set it: OpenTelemetry Python sets a random
+one in recent releases only, and OpenTelemetry JavaScript does not.
+
+So every metric point of this SDK carries `service.instance.id` when the
+resource of its MeterProvider has none:
+
+- The value is a random UUID v4 for the process. Python makes a new one
+  after a fork, because a prefork server loads the SDK in the parent and
+  serves in the children.
+- When the resource has `service.instance.id`, the points do not carry
+  it: the resource already names the process.
+- When the SDK cannot read the resource (a MeterProvider that is not the
+  OpenTelemetry SDK's), the points carry it.
+- A value of the key that the host put in `metric_attributes` stays.
+
+A process gives one series for each attribute set, as with any
+per-process resource; a restart starts new series. Queries add the
+series up (`sum by (...)`) and do not select one process.
+
 ### `mcp.server.operation.duration` (histogram, s; semconv)
 
 Recorded once for each request the server span covers, with the span's

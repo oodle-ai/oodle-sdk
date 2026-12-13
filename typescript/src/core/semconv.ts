@@ -15,6 +15,7 @@ export const CLIENT_ADDRESS = "client.address";
 export const SERVER_ADDRESS = "server.address";
 export const SERVER_PORT = "server.port";
 export const USER_AGENT_ORIGINAL = "user_agent.original";
+export const SERVICE_INSTANCE_ID = "service.instance.id";
 export const NETWORK_TRANSPORT = "network.transport";
 export const NETWORK_PROTOCOL_NAME = "network.protocol.name";
 export const NETWORK_PROTOCOL_VERSION = "network.protocol.version";

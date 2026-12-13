@@ -18,6 +18,7 @@ import pytest
 from opentelemetry import trace
 from opentelemetry.sdk.metrics import MeterProvider
 from opentelemetry.sdk.metrics.export import InMemoryMetricReader
+from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import ReadableSpan, TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
@@ -67,7 +68,10 @@ class Harness:
             config,
             ServerRegistry(tools=tools) if tools is not None else None,
             tracer_provider=provider,
-            meter_provider=MeterProvider(metric_readers=[self.reader]),
+            meter_provider=MeterProvider(
+                metric_readers=[self.reader],
+                resource=Resource.create({"service.instance.id": "host-test"}),
+            ),
         )
 
     def span(self, name: str) -> ReadableSpan:

@@ -14,8 +14,84 @@ import { VERSION } from "../version.js";
 
 export const SCOPE_NAME = "oodle_sdk.mcp";
 
+/**
+ * A random id of this process. Node has no fork that copies a running
+ * process: a cluster worker loads the module again and gets its own.
+ */
+const PROCESS_INSTANCE_ID = globalThis.crypto.randomUUID();
+
+/** The id of this process on the metric points (see `Identity`). */
+export function processInstanceId(): string {
+  return PROCESS_INSTANCE_ID;
+}
+
+/**
+ * Whether the provider's resource names this process; undefined when the
+ * provider does not show its resource. The OpenTelemetry SDK keeps it in a
+ * private field; a field that moves or a provider of another kind gives
+ * undefined, and the caller then names the process itself.
+ */
+export function resourceHasInstanceId(provider: unknown): boolean | undefined {
+  const state = (provider as { _sharedState?: { resource?: { attributes?: unknown } } })
+    ?._sharedState;
+  const attributes = state?.resource?.attributes;
+  if (attributes === null || typeof attributes !== "object") {
+    return undefined;
+  }
+  return Boolean((attributes as Record<string, unknown>)[semconv.SERVICE_INSTANCE_ID]);
+}
+
+/**
+ * Adds service.instance.id to each point when the resource lacks it.
+ *
+ * Every replica of a service exports the same resource when nothing names
+ * the process. Their cumulative series then have the same identity, and the
+ * backend reads the counts of one replica after the other as resets. The id
+ * keeps one series for each process (spec section 5, "Process identity").
+ */
+class Identity {
+  private needed: boolean | undefined;
+
+  constructor(private readonly provider: MeterProvider | undefined) {}
+
+  private needsId(): boolean {
+    // Read at the first point, not at start: a host often sets the global
+    // provider after it loads the instrumented code.
+    this.needed ??=
+      resourceHasInstanceId(this.provider ?? metrics.getMeterProvider()) !== true;
+    return this.needed;
+  }
+
+  stamp(attributes: Attributes | undefined): Attributes | undefined {
+    if (!this.needsId()) {
+      return attributes;
+    }
+    if (attributes?.[semconv.SERVICE_INSTANCE_ID] !== undefined) {
+      return attributes;
+    }
+    return { ...attributes, [semconv.SERVICE_INSTANCE_ID]: PROCESS_INSTANCE_ID };
+  }
+}
+
+/** A histogram that records with the process identity. */
+function stampedHistogram(histogram: Histogram, identity: Identity): Histogram {
+  return {
+    record: (value, attributes, context) =>
+      histogram.record(value, identity.stamp(attributes), context),
+  };
+}
+
+/** A counter that adds with the process identity. */
+function stampedCounter(counter: Counter, identity: Identity): Counter {
+  return {
+    add: (value, attributes, context) =>
+      counter.add(value, identity.stamp(attributes), context),
+  };
+}
+
 export class Instruments {
   private readonly meter: Meter;
+  private readonly identity: Identity;
   private serverDurationInstrument: Histogram | undefined;
   private clientDurationInstrument: Histogram | undefined;
   private serverSessionInstrument: Histogram | undefined;
@@ -28,22 +104,29 @@ export class Instruments {
 
   constructor(provider: MeterProvider | undefined) {
     this.meter = (provider ?? metrics.getMeterProvider()).getMeter(SCOPE_NAME, VERSION);
+    this.identity = new Identity(provider);
   }
 
   private histogram(name: string, description: string): Histogram {
-    return this.meter.createHistogram(name, {
-      unit: "s",
-      description,
-      advice: { explicitBucketBoundaries: [...semconv.DURATION_BUCKETS] },
-    });
+    return stampedHistogram(
+      this.meter.createHistogram(name, {
+        unit: "s",
+        description,
+        advice: { explicitBucketBoundaries: [...semconv.DURATION_BUCKETS] },
+      }),
+      this.identity,
+    );
   }
 
   private sizeHistogram(name: string, description: string): Histogram {
-    return this.meter.createHistogram(name, {
-      unit: "By",
-      description,
-      advice: { explicitBucketBoundaries: [...semconv.SIZE_BUCKETS] },
-    });
+    return stampedHistogram(
+      this.meter.createHistogram(name, {
+        unit: "By",
+        description,
+        advice: { explicitBucketBoundaries: [...semconv.SIZE_BUCKETS] },
+      }),
+      this.identity,
+    );
   }
 
   get serverDuration(): Histogram {
@@ -111,12 +194,12 @@ export class Instruments {
   }
 
   get feedbackReports(): Counter {
-    this.feedbackInstrument ??= this.meter.createCounter(
-      semconv.METRIC_GEN_AI_FEEDBACK_REPORTS,
-      {
+    this.feedbackInstrument ??= stampedCounter(
+      this.meter.createCounter(semconv.METRIC_GEN_AI_FEEDBACK_REPORTS, {
         unit: "{report}",
         description: "Feedback reports that agents sent",
-      },
+      }),
+      this.identity,
     );
     return this.feedbackInstrument;
   }
