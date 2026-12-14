@@ -4,6 +4,7 @@
 
 import { type Attributes, context, SpanStatusCode } from "@opentelemetry/api";
 import { AsyncLocalStorageContextManager } from "@opentelemetry/context-async-hooks";
+import { resourceFromAttributes } from "@opentelemetry/resources";
 import { MeterProvider, MetricReader } from "@opentelemetry/sdk-metrics";
 import {
   InMemorySpanExporter,
@@ -80,7 +81,10 @@ class Harness {
       tools === undefined ? undefined : new ServerRegistry({ tools }),
       {
         tracerProvider,
-        meterProvider: new MeterProvider({ readers: [this.reader] }),
+        meterProvider: new MeterProvider({
+          readers: [this.reader],
+          resource: resourceFromAttributes({ "service.instance.id": "host-test" }),
+        }),
       },
     );
   }

@@ -23,6 +23,7 @@ from opentelemetry.context import Context
 from opentelemetry.propagators.composite import CompositePropagator
 from opentelemetry.sdk.metrics import MeterProvider
 from opentelemetry.sdk.metrics.export import InMemoryMetricReader
+from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import ReadableSpan, TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
@@ -291,7 +292,12 @@ def run_fixture(fixture: Mapping[str, Any]) -> Run:
     tracer_provider = TracerProvider(sampler=ParentBased(ALWAYS_ON))
     tracer_provider.add_span_processor(SimpleSpanProcessor(exporter))
     reader = InMemoryMetricReader()
-    meter_provider = MeterProvider(metric_readers=[reader])
+    # The resource names the process, as a deployed SDK's resource
+    # should, so the fixture points carry no service.instance.id.
+    meter_provider = MeterProvider(
+        metric_readers=[reader],
+        resource=Resource.create({"service.instance.id": "fixture"}),
+    )
     previous_propagator = propagate.get_global_textmap()
     propagate.set_global_textmap(
         CompositePropagator([TraceContextTextMapPropagator(), W3CBaggagePropagator()])
