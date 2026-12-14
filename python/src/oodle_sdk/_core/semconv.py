@@ -19,6 +19,8 @@ SERVER_ADDRESS: Final = "server.address"
 SERVER_PORT: Final = "server.port"
 USER_AGENT_ORIGINAL: Final = "user_agent.original"
 SERVICE_INSTANCE_ID: Final = "service.instance.id"
+K8S_POD_NAME: Final = "k8s.pod.name"
+K8S_CONTAINER_NAME: Final = "k8s.container.name"
 NETWORK_TRANSPORT: Final = "network.transport"
 NETWORK_PROTOCOL_NAME: Final = "network.protocol.name"
 NETWORK_PROTOCOL_VERSION: Final = "network.protocol.version"
@@ -278,6 +280,8 @@ __all__ = [
     "GEN_AI_TOOL_CALL_RESULT",
     "GEN_AI_TOOL_NAME",
     "JSONRPC_REQUEST_ID",
+    "K8S_CONTAINER_NAME",
+    "K8S_POD_NAME",
     "KNOWN_METHODS",
     "MCP_CLIENT_NAME",
     "MCP_CLIENT_VERSION",

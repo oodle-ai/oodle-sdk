@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 /** The instruments of the MCP module, created lazily on the given MeterProvider. */
 
+import { hostname } from "node:os";
 import {
   type Attributes,
   type Counter,
@@ -15,30 +16,50 @@ import { VERSION } from "../version.js";
 export const SCOPE_NAME = "oodle_sdk.mcp";
 
 /**
- * A random id of this process. Node has no fork that copies a running
- * process: a cluster worker loads the module again and gets its own.
+ * The resource attributes of the provider; undefined when the provider does
+ * not show its resource. The OpenTelemetry SDK keeps it in a private field;
+ * a field that moves or a provider of another kind gives undefined, and the
+ * caller then names the process itself.
  */
-const PROCESS_INSTANCE_ID = globalThis.crypto.randomUUID();
-
-/** The id of this process on the metric points (see `Identity`). */
-export function processInstanceId(): string {
-  return PROCESS_INSTANCE_ID;
-}
-
-/**
- * Whether the provider's resource names this process; undefined when the
- * provider does not show its resource. The OpenTelemetry SDK keeps it in a
- * private field; a field that moves or a provider of another kind gives
- * undefined, and the caller then names the process itself.
- */
-export function resourceHasInstanceId(provider: unknown): boolean | undefined {
+export function resourceAttributes(
+  provider: unknown,
+): Record<string, unknown> | undefined {
   const state = (provider as { _sharedState?: { resource?: { attributes?: unknown } } })
     ?._sharedState;
   const attributes = state?.resource?.attributes;
   if (attributes === null || typeof attributes !== "object") {
     return undefined;
   }
-  return Boolean((attributes as Record<string, unknown>)[semconv.SERVICE_INSTANCE_ID]);
+  return attributes as Record<string, unknown>;
+}
+
+const UNKNOWN_HOST = "unknown";
+
+/**
+ * The name of the pod or machine that runs this process. The pod name from
+ * the resource comes first, with the container name when the resource has
+ * one, because a pod can run more than one container. Without it, the
+ * hostname: Kubernetes sets the hostname of a container to its pod name, so
+ * the value is the pod name there and the machine name elsewhere.
+ */
+export function hostName(resource: Record<string, unknown> | undefined): string {
+  const pod = resource?.[semconv.K8S_POD_NAME];
+  if (typeof pod === "string" && pod !== "") {
+    const container = resource?.[semconv.K8S_CONTAINER_NAME];
+    return typeof container === "string" && container !== ""
+      ? `${pod}/${container}`
+      : pod;
+  }
+  return hostname() || UNKNOWN_HOST;
+}
+
+/**
+ * The id of this process on the metric points: `host:pid`. The pid tells
+ * the workers of a Node cluster apart: they share the pod name, and the SDK
+ * cannot tell a single-process server from one with workers.
+ */
+export function processInstanceId(host: string): string {
+  return `${host}:${process.pid}`;
 }
 
 /**
@@ -50,26 +71,30 @@ export function resourceHasInstanceId(provider: unknown): boolean | undefined {
  * keeps one series for each process (spec section 5, "Process identity").
  */
 class Identity {
-  private needed: boolean | undefined;
+  /** The host to stamp; "" when the resource names the process. */
+  private host: string | undefined;
 
   constructor(private readonly provider: MeterProvider | undefined) {}
 
-  private needsId(): boolean {
-    // Read at the first point, not at start: a host often sets the global
-    // provider after it loads the instrumented code.
-    this.needed ??=
-      resourceHasInstanceId(this.provider ?? metrics.getMeterProvider()) !== true;
-    return this.needed;
+  private hostOrNone(): string | undefined {
+    if (this.host === undefined) {
+      // Read at the first point, not at start: a host often sets the global
+      // provider after it loads the instrumented code.
+      const resource = resourceAttributes(this.provider ?? metrics.getMeterProvider());
+      this.host = resource?.[semconv.SERVICE_INSTANCE_ID] ? "" : hostName(resource);
+    }
+    return this.host === "" ? undefined : this.host;
   }
 
   stamp(attributes: Attributes | undefined): Attributes | undefined {
-    if (!this.needsId()) {
+    const host = this.hostOrNone();
+    if (host === undefined) {
       return attributes;
     }
     if (attributes?.[semconv.SERVICE_INSTANCE_ID] !== undefined) {
       return attributes;
     }
-    return { ...attributes, [semconv.SERVICE_INSTANCE_ID]: PROCESS_INSTANCE_ID };
+    return { ...attributes, [semconv.SERVICE_INSTANCE_ID]: processInstanceId(host) };
   }
 }
 

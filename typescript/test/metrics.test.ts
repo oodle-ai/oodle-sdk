@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
+
+import { hostname } from "node:os";
 import { resourceFromAttributes } from "@opentelemetry/resources";
 import {
   AggregationTemporality,
@@ -10,10 +12,11 @@ import { describe, expect, it } from "vitest";
 import * as semconv from "../src/core/semconv.js";
 import {
   ClientNames,
+  hostName,
   Instruments,
   MAX_CLIENT_NAMES,
   processInstanceId,
-  resourceHasInstanceId,
+  resourceAttributes,
 } from "../src/mcp/metrics.js";
 
 describe("ClientNames", () => {
@@ -83,8 +86,26 @@ describe("process identity", () => {
     const points = await pointsOf({ "service.name": "orders" }, recordEverything);
     expect(points).toHaveLength(5);
     const ids = new Set(points.map((p) => p[semconv.SERVICE_INSTANCE_ID]));
-    expect([...ids]).toEqual([processInstanceId()]);
-    expect(processInstanceId()).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-/);
+    expect([...ids]).toEqual([`${hostname()}:${process.pid}`]);
+  });
+
+  it("names the process after the pod of the resource", async () => {
+    const points = await pointsOf({ "k8s.pod.name": "orders-7b6ff59889-x4k2p" }, (i) =>
+      i.serverDuration.record(0.1, {}),
+    );
+    expect(points).toEqual([
+      { [semconv.SERVICE_INSTANCE_ID]: `orders-7b6ff59889-x4k2p:${process.pid}` },
+    ]);
+  });
+
+  it("joins the container name to the pod name", () => {
+    expect(hostName({ "k8s.pod.name": "pod-1", "k8s.container.name": "app" })).toBe(
+      "pod-1/app",
+    );
+    expect(hostName({ "k8s.pod.name": "pod-1" })).toBe("pod-1");
+    expect(hostName({ "k8s.container.name": "app" })).toBe(hostname());
+    expect(hostName(undefined)).toBe(hostname());
+    expect(processInstanceId("pod-1")).toBe(`pod-1:${process.pid}`);
   });
 
   it("adds no id when the resource names the process", async () => {
@@ -103,7 +124,7 @@ describe("process identity", () => {
   });
 
   it("cannot read the resource of a provider of another kind", () => {
-    expect(resourceHasInstanceId({})).toBeUndefined();
-    expect(resourceHasInstanceId(undefined)).toBeUndefined();
+    expect(resourceAttributes({})).toBeUndefined();
+    expect(resourceAttributes(undefined)).toBeUndefined();
   });
 });

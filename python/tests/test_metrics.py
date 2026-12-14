@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 import os
-import uuid
+import socket
 from typing import Any
 
 import pytest
@@ -17,8 +17,9 @@ from oodle_sdk.mcp.metrics import (
     MAX_CLIENT_NAMES,
     ClientNames,
     Instruments,
+    host_name,
     process_instance_id,
-    resource_has_instance_id,
+    resource_attributes,
 )
 
 
@@ -78,8 +79,28 @@ def test_points_name_the_process_when_the_resource_does_not() -> None:
     points = _points(reader)
     assert len(points) == 5
     ids = {p[semconv.SERVICE_INSTANCE_ID] for p in points}
-    assert ids == {process_instance_id()}
-    uuid.UUID(ids.pop())
+    assert ids == {f"{socket.gethostname()}:{os.getpid()}"}
+
+
+def test_the_pod_name_of_the_resource_names_the_process() -> None:
+    reader = InMemoryMetricReader()
+    provider = MeterProvider(
+        metric_readers=[reader],
+        resource=Resource({"k8s.pod.name": "orders-7b6ff59889-x4k2p"}),
+    )
+    Instruments(provider).server_duration.record(0.1, {})
+    assert _points(reader) == [
+        {semconv.SERVICE_INSTANCE_ID: f"orders-7b6ff59889-x4k2p:{os.getpid()}"}
+    ]
+
+
+def test_the_container_name_joins_the_pod_name() -> None:
+    assert (
+        host_name({"k8s.pod.name": "pod-1", "k8s.container.name": "app"}) == "pod-1/app"
+    )
+    assert host_name({"k8s.pod.name": "pod-1"}) == "pod-1"
+    assert host_name({"k8s.container.name": "app"}) == socket.gethostname()
+    assert host_name(None) == socket.gethostname()
 
 
 def test_points_carry_no_id_when_the_resource_names_the_process() -> None:
@@ -93,7 +114,7 @@ def test_points_carry_no_id_when_the_resource_names_the_process() -> None:
 
 
 def test_a_provider_that_hides_its_resource_gets_the_id() -> None:
-    assert resource_has_instance_id(object()) is None
+    assert resource_attributes(object()) is None
 
 
 def test_a_host_value_for_the_id_is_kept() -> None:
@@ -106,9 +127,7 @@ def test_a_host_value_for_the_id_is_kept() -> None:
 
 
 def test_the_id_is_new_after_a_fork(monkeypatch: pytest.MonkeyPatch) -> None:
-    parent = process_instance_id()
-    assert process_instance_id() == parent
-    monkeypatch.setattr(os, "getpid", lambda: -1)
-    child = process_instance_id()
-    assert child != parent
-    assert process_instance_id() == child
+    parent = process_instance_id("pod-1")
+    assert parent == f"pod-1:{os.getpid()}"
+    monkeypatch.setattr(os, "getpid", lambda: 4242)
+    assert process_instance_id("pod-1") == "pod-1:4242"

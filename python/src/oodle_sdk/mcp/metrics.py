@@ -4,8 +4,8 @@
 from __future__ import annotations
 
 import os
+import socket
 import threading
-import uuid
 from collections.abc import Container, Mapping
 from typing import Any, cast
 
@@ -19,38 +19,8 @@ from oodle_sdk._core import semconv
 SCOPE_NAME = "oodle_sdk.mcp"
 
 
-class _ProcessId:
-    """A random id of this process, new after a fork.
-
-    A prefork server (gunicorn, uvicorn workers) loads the SDK in the
-    parent and serves in the children; an id made once in the parent
-    would be the same in every child.
-    """
-
-    def __init__(self) -> None:
-        self._lock = threading.Lock()
-        self._id = ""
-        self._pid = -1
-
-    def get(self) -> str:
-        pid = os.getpid()
-        with self._lock:
-            if self._pid != pid:
-                self._id = str(uuid.uuid4())
-                self._pid = pid
-            return self._id
-
-
-_process_id = _ProcessId()
-
-
-def process_instance_id() -> str:
-    """The id of this process on the metric points (see ``_Identity``)."""
-    return _process_id.get()
-
-
-def resource_has_instance_id(provider: object) -> bool | None:
-    """Whether the provider's resource names this process.
+def resource_attributes(provider: object) -> Mapping[str, object] | None:
+    """The resource attributes of the provider.
 
     None when the provider does not show its resource. The OpenTelemetry
     SDK keeps it in a private field; a field that moves or a provider of
@@ -62,8 +32,40 @@ def resource_has_instance_id(provider: object) -> bool | None:
     attributes: object = getattr(resource, "attributes", None)
     if not isinstance(attributes, Mapping):
         return None
-    found: Mapping[str, object] = cast("Mapping[str, object]", attributes)
-    return bool(found.get(semconv.SERVICE_INSTANCE_ID))
+    return cast("Mapping[str, object]", attributes)
+
+
+UNKNOWN_HOST = "unknown"
+
+
+def host_name(resource: Mapping[str, object] | None) -> str:
+    """The name of the pod or machine that runs this process.
+
+    The pod name from the resource comes first, with the container name
+    when the resource has one, because a pod can run more than one
+    container. Without it, the hostname: Kubernetes sets the hostname of
+    a container to its pod name, so the value is the pod name there and
+    the machine name elsewhere.
+    """
+    if resource is not None:
+        pod = resource.get(semconv.K8S_POD_NAME)
+        if isinstance(pod, str) and pod:
+            container = resource.get(semconv.K8S_CONTAINER_NAME)
+            if isinstance(container, str) and container:
+                return f"{pod}/{container}"
+            return pod
+    return socket.gethostname() or UNKNOWN_HOST
+
+
+def process_instance_id(host: str) -> str:
+    """The id of this process on the metric points: ``host:pid``.
+
+    The pid tells the workers of a prefork server (gunicorn, uvicorn
+    workers) apart: they share the pod name, and the SDK cannot tell a
+    single-process server from one with workers. The pid is read on each
+    point, so a child made by fork gets its own id without any reset.
+    """
+    return f"{host}:{os.getpid()}"
 
 
 class _Identity:
@@ -78,22 +80,27 @@ class _Identity:
 
     def __init__(self, provider: MeterProvider | None) -> None:
         self._provider = provider
-        self._needed: bool | None = None
+        self._host: str | None = None
 
-    def _needs_id(self) -> bool:
-        if self._needed is None:
+    def _host_or_none(self) -> str | None:
+        """The host to stamp, or None when the resource names the process."""
+        if self._host is None:
             # Read at the first point, not at start: a host often sets
             # the global provider after it imports the instrumented code.
             provider = self._provider or metrics.get_meter_provider()
-            has_id = resource_has_instance_id(provider)
-            self._needed = not has_id
-        return self._needed
+            resource = resource_attributes(provider)
+            if resource is not None and resource.get(semconv.SERVICE_INSTANCE_ID):
+                self._host = ""
+            else:
+                self._host = host_name(resource)
+        return self._host or None
 
     def stamp(self, attributes: Attributes) -> Attributes:
-        if not self._needs_id():
+        host = self._host_or_none()
+        if host is None:
             return attributes
         out = dict(attributes or {})
-        out.setdefault(semconv.SERVICE_INSTANCE_ID, process_instance_id())
+        out.setdefault(semconv.SERVICE_INSTANCE_ID, process_instance_id(host))
         return out
 
 
