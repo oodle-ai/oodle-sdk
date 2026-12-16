@@ -71,6 +71,11 @@ agent observability comes later as a sibling module in the same packages.
   lowest with the hook points: older releases fail on an import pydantic
   removed. The HTTP client test (P4) needs `httpx`; `mcp>=2` depends on
   `httpx2`, so it skips there.
+- The lock holds the newest OpenTelemetry, so a test run on the lock does
+  not prove the floor in `pyproject.toml`. The histogram bucket advisory is
+  the call that sets the floor: `create_histogram` takes it from
+  `opentelemetry-api` 1.30. CI has a job on the lowest releases; raise the
+  floor when a new OpenTelemetry call needs it, and move that job with it.
 - `uv run --with "mcp<2" python benchmarks/overhead.py` measures the latency
   the SDK adds to one tool call, per instrumented side and with both sides
   in one process. Judge a change by that benchmark, not by a timing of one

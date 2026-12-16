@@ -16,7 +16,8 @@ is [`@oodle-ai/sdk`](https://www.npmjs.com/package/@oodle-ai/sdk).
   the `report_bug` and `request_feature` tools (`gen_ai.feedback.*`).
 - Works with `mcp` 1.21.1 and later, `mcp` 2.x, and standalone `fastmcp` 2.x
   and 4.x, on Python 3.10 to 3.13. Runtime dependencies: `opentelemetry-api`
-  and `opentelemetry-instrumentation` only; the MCP library is an extra.
+  1.30 or later and `opentelemetry-instrumentation` only; the MCP library is
+  an extra.
 
 ## Install
 
