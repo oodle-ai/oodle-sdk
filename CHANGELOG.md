@@ -25,6 +25,13 @@ own version; a line names the package it affects.
 
 ### Added
 
+- spec, python, typescript: every metric point carries
+  `service.instance.id` (`<pod or host>:<pid>`, the pod from the
+  resource's `k8s.pod.name` or the hostname) when the resource of the
+  MeterProvider has none. Replicas
+  of one service that exported the same resource wrote the same cumulative
+  series, so a backend read their counts as resets and showed wrong counts
+  and latency. A resource that names the process already gets no change.
 - spec, python, typescript: `mcp.client.name` on the server duration and
   size metrics, so a dashboard splits calls, failures and latency by the
   coding agent that called without reading spans. The value passes a
@@ -98,6 +105,45 @@ own version; a line names the package it affects.
 - typescript: a server behind a Node HTTP transport records `client.address`
   from the socket's peer when no forwarding header names the client; the
   library gives the handler the headers of a request, not its socket.
+
+## python 0.2.0 - 2026-12-15
+
+### Changed
+
+- spec, python, typescript: **breaking for readers.** A `tools/call` reply
+  with `isError: true` gives `error.type` `_OTHER` on the request span and on
+  the duration metric, not `tool_error`, as the MCP conventions now ask.
+  Queries, dashboards and alerts that filter on `tool_error` must change.
+  The `TOOL_ERROR` constant stays and now holds `_OTHER`. The contract
+  follows the conventions at commit `398396e1`.
+- spec: `mcp.client.name` and `mcp.client.version` are marked proposed, not
+  semconv: the MCP conventions have no such attributes. The SDK records the
+  same names as before, and the draft upstream proposal now includes them.
+
+### Added
+
+- spec, python, typescript: every metric point carries
+  `service.instance.id` (`<pod or host>:<pid>`, the pod from the
+  resource's `k8s.pod.name` or the hostname) when the resource of the
+  MeterProvider has none. Replicas
+  of one service that exported the same resource wrote the same cumulative
+  series, so a backend read their counts as resets and showed wrong counts
+  and latency. A resource that names the process already gets no change.
+- spec, python, typescript: `mcp.client.name` on the server duration and
+  size metrics, so a dashboard splits calls, failures and latency by the
+  coding agent that called without reading spans. The value passes a
+  cardinality guard: the first 20 distinct names a process records keep
+  their value, and later names are `_OTHER`. The client metrics do not get
+  it, and neither metric gets `mcp.client.version`.
+- spec, python, typescript: the size histograms `mcp.server.request.size`,
+  `mcp.server.response.size`, `mcp.client.request.size` and
+  `mcp.client.response.size` (bytes of the compact UTF-8 JSON of each
+  JSON-RPC message, with the attributes of the duration metrics, recorded
+  also when content capture is off), and the span attributes
+  `mcp.request.size` and `mcp.response.size` with the same values. The
+  response size by `gen_ai.tool.name` shows which tools fill an agent's
+  context the most. All six names are proposed; the draft upstream proposal
+  includes them. A fixture can assert a histogram's `sum`.
 
 ## python 0.1.1 - 2026-12-07
 

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 /** The instruments of the MCP module, created lazily on the given MeterProvider. */
 
+import { hostname } from "node:os";
 import {
   type Attributes,
   type Counter,
@@ -14,8 +15,108 @@ import { VERSION } from "../version.js";
 
 export const SCOPE_NAME = "oodle_sdk.mcp";
 
+/**
+ * The resource attributes of the provider; undefined when the provider does
+ * not show its resource. The OpenTelemetry SDK keeps it in a private field;
+ * a field that moves or a provider of another kind gives undefined, and the
+ * caller then names the process itself.
+ */
+export function resourceAttributes(
+  provider: unknown,
+): Record<string, unknown> | undefined {
+  const state = (provider as { _sharedState?: { resource?: { attributes?: unknown } } })
+    ?._sharedState;
+  const attributes = state?.resource?.attributes;
+  if (attributes === null || typeof attributes !== "object") {
+    return undefined;
+  }
+  return attributes as Record<string, unknown>;
+}
+
+const UNKNOWN_HOST = "unknown";
+
+/**
+ * The name of the pod or machine that runs this process. The pod name from
+ * the resource comes first, with the container name when the resource has
+ * one, because a pod can run more than one container. Without it, the
+ * hostname: Kubernetes sets the hostname of a container to its pod name, so
+ * the value is the pod name there and the machine name elsewhere.
+ */
+export function hostName(resource: Record<string, unknown> | undefined): string {
+  const pod = resource?.[semconv.K8S_POD_NAME];
+  if (typeof pod === "string" && pod !== "") {
+    const container = resource?.[semconv.K8S_CONTAINER_NAME];
+    return typeof container === "string" && container !== ""
+      ? `${pod}/${container}`
+      : pod;
+  }
+  return hostname() || UNKNOWN_HOST;
+}
+
+/**
+ * The id of this process on the metric points: `host:pid`. The pid tells
+ * the workers of a Node cluster apart: they share the pod name, and the SDK
+ * cannot tell a single-process server from one with workers.
+ */
+export function processInstanceId(host: string): string {
+  return `${host}:${process.pid}`;
+}
+
+/**
+ * Adds service.instance.id to each point when the resource lacks it.
+ *
+ * Every replica of a service exports the same resource when nothing names
+ * the process. Their cumulative series then have the same identity, and the
+ * backend reads the counts of one replica after the other as resets. The id
+ * keeps one series for each process (spec section 5, "Process identity").
+ */
+class Identity {
+  /** The host to stamp; "" when the resource names the process. */
+  private host: string | undefined;
+
+  constructor(private readonly provider: MeterProvider | undefined) {}
+
+  private hostOrNone(): string | undefined {
+    if (this.host === undefined) {
+      // Read at the first point, not at start: a host often sets the global
+      // provider after it loads the instrumented code.
+      const resource = resourceAttributes(this.provider ?? metrics.getMeterProvider());
+      this.host = resource?.[semconv.SERVICE_INSTANCE_ID] ? "" : hostName(resource);
+    }
+    return this.host === "" ? undefined : this.host;
+  }
+
+  stamp(attributes: Attributes | undefined): Attributes | undefined {
+    const host = this.hostOrNone();
+    if (host === undefined) {
+      return attributes;
+    }
+    if (attributes?.[semconv.SERVICE_INSTANCE_ID] !== undefined) {
+      return attributes;
+    }
+    return { ...attributes, [semconv.SERVICE_INSTANCE_ID]: processInstanceId(host) };
+  }
+}
+
+/** A histogram that records with the process identity. */
+function stampedHistogram(histogram: Histogram, identity: Identity): Histogram {
+  return {
+    record: (value, attributes, context) =>
+      histogram.record(value, identity.stamp(attributes), context),
+  };
+}
+
+/** A counter that adds with the process identity. */
+function stampedCounter(counter: Counter, identity: Identity): Counter {
+  return {
+    add: (value, attributes, context) =>
+      counter.add(value, identity.stamp(attributes), context),
+  };
+}
+
 export class Instruments {
   private readonly meter: Meter;
+  private readonly identity: Identity;
   private serverDurationInstrument: Histogram | undefined;
   private clientDurationInstrument: Histogram | undefined;
   private serverSessionInstrument: Histogram | undefined;
@@ -28,22 +129,29 @@ export class Instruments {
 
   constructor(provider: MeterProvider | undefined) {
     this.meter = (provider ?? metrics.getMeterProvider()).getMeter(SCOPE_NAME, VERSION);
+    this.identity = new Identity(provider);
   }
 
   private histogram(name: string, description: string): Histogram {
-    return this.meter.createHistogram(name, {
-      unit: "s",
-      description,
-      advice: { explicitBucketBoundaries: [...semconv.DURATION_BUCKETS] },
-    });
+    return stampedHistogram(
+      this.meter.createHistogram(name, {
+        unit: "s",
+        description,
+        advice: { explicitBucketBoundaries: [...semconv.DURATION_BUCKETS] },
+      }),
+      this.identity,
+    );
   }
 
   private sizeHistogram(name: string, description: string): Histogram {
-    return this.meter.createHistogram(name, {
-      unit: "By",
-      description,
-      advice: { explicitBucketBoundaries: [...semconv.SIZE_BUCKETS] },
-    });
+    return stampedHistogram(
+      this.meter.createHistogram(name, {
+        unit: "By",
+        description,
+        advice: { explicitBucketBoundaries: [...semconv.SIZE_BUCKETS] },
+      }),
+      this.identity,
+    );
   }
 
   get serverDuration(): Histogram {
@@ -111,12 +219,12 @@ export class Instruments {
   }
 
   get feedbackReports(): Counter {
-    this.feedbackInstrument ??= this.meter.createCounter(
-      semconv.METRIC_GEN_AI_FEEDBACK_REPORTS,
-      {
+    this.feedbackInstrument ??= stampedCounter(
+      this.meter.createCounter(semconv.METRIC_GEN_AI_FEEDBACK_REPORTS, {
         unit: "{report}",
         description: "Feedback reports that agents sent",
-      },
+      }),
+      this.identity,
     );
     return this.feedbackInstrument;
   }

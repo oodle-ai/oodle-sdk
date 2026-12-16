@@ -3,17 +3,131 @@
 
 from __future__ import annotations
 
+import os
+import socket
 import threading
-from collections.abc import Container
-from typing import Any
+from collections.abc import Container, Mapping
+from typing import Any, cast
 
 from opentelemetry import metrics
 from opentelemetry.metrics import Counter, Histogram, MeterProvider
+from opentelemetry.util.types import Attributes
 
 from oodle_sdk import __version__
 from oodle_sdk._core import semconv
 
 SCOPE_NAME = "oodle_sdk.mcp"
+
+
+def resource_attributes(provider: object) -> Mapping[str, object] | None:
+    """The resource attributes of the provider.
+
+    None when the provider does not show its resource. The OpenTelemetry
+    SDK keeps it in a private field; a field that moves or a provider of
+    another kind gives None, and the caller then names the process
+    itself.
+    """
+    config = getattr(provider, "_sdk_config", None)
+    resource = getattr(config, "resource", None)
+    attributes: object = getattr(resource, "attributes", None)
+    if not isinstance(attributes, Mapping):
+        return None
+    return cast("Mapping[str, object]", attributes)
+
+
+UNKNOWN_HOST = "unknown"
+
+
+def host_name(resource: Mapping[str, object] | None) -> str:
+    """The name of the pod or machine that runs this process.
+
+    The pod name from the resource comes first, with the container name
+    when the resource has one, because a pod can run more than one
+    container. Without it, the hostname: Kubernetes sets the hostname of
+    a container to its pod name, so the value is the pod name there and
+    the machine name elsewhere.
+    """
+    if resource is not None:
+        pod = resource.get(semconv.K8S_POD_NAME)
+        if isinstance(pod, str) and pod:
+            container = resource.get(semconv.K8S_CONTAINER_NAME)
+            if isinstance(container, str) and container:
+                return f"{pod}/{container}"
+            return pod
+    return socket.gethostname() or UNKNOWN_HOST
+
+
+def process_instance_id(host: str) -> str:
+    """The id of this process on the metric points: ``host:pid``.
+
+    The pid tells the workers of a prefork server (gunicorn, uvicorn
+    workers) apart: they share the pod name, and the SDK cannot tell a
+    single-process server from one with workers. The pid is read on each
+    point, so a child made by fork gets its own id without any reset.
+    """
+    return f"{host}:{os.getpid()}"
+
+
+class _Identity:
+    """Adds service.instance.id to each point when the resource lacks it.
+
+    Every replica of a service exports the same resource when nothing
+    names the process. Their cumulative series then have the same
+    identity, and the backend reads the counts of one replica after
+    the other as resets. The id keeps one series for each process
+    (spec section 5, "Process identity").
+    """
+
+    def __init__(self, provider: MeterProvider | None) -> None:
+        self._provider = provider
+        self._host: str | None = None
+
+    def _host_or_none(self) -> str | None:
+        """The host to stamp, or None when the resource names the process."""
+        if self._host is None:
+            # Read at the first point, not at start: a host often sets
+            # the global provider after it imports the instrumented code.
+            provider = self._provider or metrics.get_meter_provider()
+            resource = resource_attributes(provider)
+            if resource is not None and resource.get(semconv.SERVICE_INSTANCE_ID):
+                self._host = ""
+            else:
+                self._host = host_name(resource)
+        return self._host or None
+
+    def stamp(self, attributes: Attributes) -> Attributes:
+        host = self._host_or_none()
+        if host is None:
+            return attributes
+        out = dict(attributes or {})
+        out.setdefault(semconv.SERVICE_INSTANCE_ID, process_instance_id(host))
+        return out
+
+
+class StampedHistogram:
+    """A histogram that records with the process identity."""
+
+    __slots__ = ("_histogram", "_identity")
+
+    def __init__(self, histogram: Histogram, identity: _Identity) -> None:
+        self._histogram = histogram
+        self._identity = identity
+
+    def record(self, amount: float, attributes: Attributes = None) -> None:
+        self._histogram.record(amount, self._identity.stamp(attributes))
+
+
+class StampedCounter:
+    """A counter that adds with the process identity."""
+
+    __slots__ = ("_counter", "_identity")
+
+    def __init__(self, counter: Counter, identity: _Identity) -> None:
+        self._counter = counter
+        self._identity = identity
+
+    def add(self, amount: float, attributes: Attributes = None) -> None:
+        self._counter.add(amount, self._identity.stamp(attributes))
 
 
 class Instruments:
@@ -22,34 +136,41 @@ class Instruments:
             SCOPE_NAME, __version__
         )
         self._meter = meter
-        self._server_duration: Histogram | None = None
-        self._client_duration: Histogram | None = None
-        self._server_session: Histogram | None = None
-        self._client_session: Histogram | None = None
-        self._server_request_size: Histogram | None = None
-        self._server_response_size: Histogram | None = None
-        self._client_request_size: Histogram | None = None
-        self._client_response_size: Histogram | None = None
-        self._feedback: Counter | None = None
+        self._identity = _Identity(provider)
+        self._server_duration: StampedHistogram | None = None
+        self._client_duration: StampedHistogram | None = None
+        self._server_session: StampedHistogram | None = None
+        self._client_session: StampedHistogram | None = None
+        self._server_request_size: StampedHistogram | None = None
+        self._server_response_size: StampedHistogram | None = None
+        self._client_request_size: StampedHistogram | None = None
+        self._client_response_size: StampedHistogram | None = None
+        self._feedback: StampedCounter | None = None
 
-    def _histogram(self, name: str, description: str) -> Histogram:
-        return self._meter.create_histogram(
-            name,
-            unit="s",
-            description=description,
-            explicit_bucket_boundaries_advisory=list(semconv.DURATION_BUCKETS),
+    def _histogram(self, name: str, description: str) -> StampedHistogram:
+        return StampedHistogram(
+            self._meter.create_histogram(
+                name,
+                unit="s",
+                description=description,
+                explicit_bucket_boundaries_advisory=list(semconv.DURATION_BUCKETS),
+            ),
+            self._identity,
         )
 
-    def _size_histogram(self, name: str, description: str) -> Histogram:
-        return self._meter.create_histogram(
-            name,
-            unit="By",
-            description=description,
-            explicit_bucket_boundaries_advisory=list(semconv.SIZE_BUCKETS),
+    def _size_histogram(self, name: str, description: str) -> StampedHistogram:
+        return StampedHistogram(
+            self._meter.create_histogram(
+                name,
+                unit="By",
+                description=description,
+                explicit_bucket_boundaries_advisory=list(semconv.SIZE_BUCKETS),
+            ),
+            self._identity,
         )
 
     @property
-    def server_duration(self) -> Histogram:
+    def server_duration(self) -> StampedHistogram:
         if self._server_duration is None:
             self._server_duration = self._histogram(
                 semconv.METRIC_SERVER_OPERATION_DURATION,
@@ -58,7 +179,7 @@ class Instruments:
         return self._server_duration
 
     @property
-    def client_duration(self) -> Histogram:
+    def client_duration(self) -> StampedHistogram:
         if self._client_duration is None:
             self._client_duration = self._histogram(
                 semconv.METRIC_CLIENT_OPERATION_DURATION,
@@ -67,7 +188,7 @@ class Instruments:
         return self._client_duration
 
     @property
-    def server_session(self) -> Histogram:
+    def server_session(self) -> StampedHistogram:
         if self._server_session is None:
             self._server_session = self._histogram(
                 semconv.METRIC_SERVER_SESSION_DURATION,
@@ -76,7 +197,7 @@ class Instruments:
         return self._server_session
 
     @property
-    def client_session(self) -> Histogram:
+    def client_session(self) -> StampedHistogram:
         if self._client_session is None:
             self._client_session = self._histogram(
                 semconv.METRIC_CLIENT_SESSION_DURATION,
@@ -85,7 +206,7 @@ class Instruments:
         return self._client_session
 
     @property
-    def server_request_size(self) -> Histogram:
+    def server_request_size(self) -> StampedHistogram:
         if self._server_request_size is None:
             self._server_request_size = self._size_histogram(
                 semconv.METRIC_SERVER_REQUEST_SIZE,
@@ -94,7 +215,7 @@ class Instruments:
         return self._server_request_size
 
     @property
-    def server_response_size(self) -> Histogram:
+    def server_response_size(self) -> StampedHistogram:
         if self._server_response_size is None:
             self._server_response_size = self._size_histogram(
                 semconv.METRIC_SERVER_RESPONSE_SIZE,
@@ -103,7 +224,7 @@ class Instruments:
         return self._server_response_size
 
     @property
-    def client_request_size(self) -> Histogram:
+    def client_request_size(self) -> StampedHistogram:
         if self._client_request_size is None:
             self._client_request_size = self._size_histogram(
                 semconv.METRIC_CLIENT_REQUEST_SIZE,
@@ -112,7 +233,7 @@ class Instruments:
         return self._client_request_size
 
     @property
-    def client_response_size(self) -> Histogram:
+    def client_response_size(self) -> StampedHistogram:
         if self._client_response_size is None:
             self._client_response_size = self._size_histogram(
                 semconv.METRIC_CLIENT_RESPONSE_SIZE,
@@ -121,12 +242,15 @@ class Instruments:
         return self._client_response_size
 
     @property
-    def feedback_reports(self) -> Counter:
+    def feedback_reports(self) -> StampedCounter:
         if self._feedback is None:
-            self._feedback = self._meter.create_counter(
-                semconv.METRIC_GEN_AI_FEEDBACK_REPORTS,
-                unit="{report}",
-                description="Feedback reports that agents sent",
+            self._feedback = StampedCounter(
+                self._meter.create_counter(
+                    semconv.METRIC_GEN_AI_FEEDBACK_REPORTS,
+                    unit="{report}",
+                    description="Feedback reports that agents sent",
+                ),
+                self._identity,
             )
         return self._feedback
 

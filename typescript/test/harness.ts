@@ -25,6 +25,7 @@ import {
   W3CBaggagePropagator,
   W3CTraceContextPropagator,
 } from "@opentelemetry/core";
+import { resourceFromAttributes } from "@opentelemetry/resources";
 import { DataPointType, MeterProvider, MetricReader } from "@opentelemetry/sdk-metrics";
 import {
   AlwaysOnSampler,
@@ -391,7 +392,12 @@ export async function runFixture(fixture: Json): Promise<Run> {
     spanProcessors: [starts, new SimpleSpanProcessor({ exporter })],
   });
   const reader = new InMemoryMetricReader();
-  const meterProvider = new MeterProvider({ readers: [reader] });
+  // The resource names the process, as a deployed SDK's resource should,
+  // so the fixture points carry no service.instance.id.
+  const meterProvider = new MeterProvider({
+    readers: [reader],
+    resource: resourceFromAttributes({ "service.instance.id": "fixture" }),
+  });
   propagation.setGlobalPropagator(
     new CompositePropagator({
       propagators: [new W3CTraceContextPropagator(), new W3CBaggagePropagator()],

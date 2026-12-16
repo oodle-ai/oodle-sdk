@@ -217,6 +217,38 @@ metric attribute that a client can choose passes the
 *guarded*. Domain attributes reach a metric only through the
 `metric_attributes` allowlist (section 9).
 
+### Process identity
+
+A metric series is one resource, one scope and one set of point
+attributes. Replicas of one service that export the same resource write
+the same series, and a backend reads their cumulative values one after
+the other as resets: the counts and the buckets are wrong. The resource
+attribute `service.instance.id` keeps the replicas apart, and the
+OpenTelemetry SDKs do not all set it: OpenTelemetry Python sets a random
+one in recent releases only, and OpenTelemetry JavaScript does not.
+
+So every metric point of this SDK carries `service.instance.id` when the
+resource of its MeterProvider has none:
+
+- The value is `<host>:<pid>`, so a reader can tell which pod a series
+  came from. The host is the resource's `k8s.pod.name`, with
+  `/<k8s.container.name>` when the resource has one, else the hostname,
+  which Kubernetes sets to the pod name
+  (`orders-mcp-server-7b6ff59889-x4k2p:12`). The pid tells the workers
+  of a prefork server or a Node cluster apart: they share the pod name,
+  and the SDK cannot tell a single-process server from one with workers.
+  Python reads the pid on each point, so a child made by fork gets its
+  own id.
+- When the resource has `service.instance.id`, the points do not carry
+  it: the resource already names the process.
+- When the SDK cannot read the resource (a MeterProvider that is not the
+  OpenTelemetry SDK's), the points carry it.
+- A value of the key that the host put in `metric_attributes` stays.
+
+A process gives one series for each attribute set, as with any
+per-process resource; a restart starts new series, as a new pod does. Queries add the
+series up (`sum by (...)`) and do not select one process.
+
 ### `mcp.server.operation.duration` (histogram, s; semconv)
 
 Recorded once for each request the server span covers, with the span's
