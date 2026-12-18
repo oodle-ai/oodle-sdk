@@ -126,7 +126,6 @@ public final class OodleMcp {
 
     // -- the 2025-11-25 (legacy) server ------------------------------------------
 
-    /** A stdio or SSE server: wrap its transport provider. */
     /**
      * The core behind a server wrapper that {@code instrument} gave, or {@code null} for an object
      * the SDK did not wrap. A host that runs the real tools behind one wrapper tool uses it: {@link
@@ -136,6 +135,7 @@ public final class OodleMcp {
         return instrumented instanceof ServerHook hook ? hook.core() : null;
     }
 
+    /** A stdio or SSE server: wrap its transport provider. */
     public static McpServerTransportProvider instrument(McpServerTransportProvider provider) {
         return instrument(provider, Options.defaults());
     }

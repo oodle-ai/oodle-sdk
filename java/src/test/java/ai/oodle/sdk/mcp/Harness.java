@@ -380,6 +380,7 @@ final class Harness {
         INSTANCE;
 
         @Override
+        @SuppressWarnings("deprecation")
         public Iterable<String> keys(Map<String, String> carrier) {
             return carrier.keySet();
         }

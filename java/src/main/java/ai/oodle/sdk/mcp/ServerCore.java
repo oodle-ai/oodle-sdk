@@ -472,7 +472,9 @@ public final class ServerCore extends CoreBase {
     private enum MapGetter implements TextMapGetter<Map<String, String>> {
         INSTANCE;
 
+        // Newer API releases deprecate keys(); the floor release needs it.
         @Override
+        @SuppressWarnings("deprecation")
         public Iterable<String> keys(Map<String, String> carrier) {
             return carrier.keySet();
         }
