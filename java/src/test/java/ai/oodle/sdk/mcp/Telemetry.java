@@ -33,8 +33,10 @@ final class Telemetry implements AutoCloseable {
     }
 
     Telemetry(Resource resource) {
-        this(resource, TextMapPropagator.composite(
-                W3CTraceContextPropagator.getInstance(), W3CBaggagePropagator.getInstance()));
+        this(
+                resource,
+                TextMapPropagator.composite(
+                        W3CTraceContextPropagator.getInstance(), W3CBaggagePropagator.getInstance()));
     }
 
     Telemetry(Resource resource, TextMapPropagator propagator) {

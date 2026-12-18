@@ -58,7 +58,8 @@ class SemconvTest {
     void noConstantCarriesAVendorPrefix() throws IllegalAccessException {
         List<String> values = stringConstants();
         assertFalse(values.isEmpty());
-        assertEquals(List.of(), values.stream().filter(v -> v.startsWith("oodle.")).toList());
+        assertEquals(
+                List.of(), values.stream().filter(v -> v.startsWith("oodle.")).toList());
     }
 
     @Test

@@ -100,8 +100,8 @@ final class DomainAttributes {
                 continue;
             }
             if (!Attrs.isAttributeValue(value)) {
-                warnProvider(source + ": value of '" + key + "' is not an attribute type ("
-                        + JsonValue.typeName(value) + "); dropped");
+                warnProvider(source + ": value of '" + key + "' is not an attribute type (" + JsonValue.typeName(value)
+                        + "); dropped");
                 continue;
             }
             out.put(key, value);

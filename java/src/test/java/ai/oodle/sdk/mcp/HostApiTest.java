@@ -71,9 +71,8 @@ class HostApiTest {
     }
 
     private ServerCore core(McpConfig.FeedbackBuilder feedback, List<String> tools, McpConfig.Builder config) {
-        McpConfig built = config
-                .feedback(feedback.onFeedback(reports::add).build())
-                .build();
+        McpConfig built =
+                config.feedback(feedback.onFeedback(reports::add).build()).build();
         ServerRegistry registry = tools == null ? null : new ServerRegistry(() -> tools, null, null);
         return new ServerCore(built, registry, telemetry.options());
     }
@@ -164,9 +163,7 @@ class HostApiTest {
     void recordFeedbackOutsideARequestRunsTheProvider() {
         List<ProviderRequest> seen = new ArrayList<>();
         ServerCore core = core(
-                McpConfig.FeedbackConfig.builder(),
-                null,
-                McpConfig.builder().attributesProvider(r -> {
+                McpConfig.FeedbackConfig.builder(), null, McpConfig.builder().attributesProvider(r -> {
                     seen.add(r);
                     return Map.of("example.tenant", "acme");
                 }));
@@ -231,7 +228,8 @@ class HostApiTest {
         Map<String, Object> empty =
                 core.recordFeedback("file_bug", Map.of("tool_name", "none", "summary", "nothing", "goal", "g"), null);
         Map<String, Object> real = core.recordFeedback("file_bug", report(), null);
-        assertEquals("No problem here; file_bug is for failures.", replyBody(empty).get("message"));
+        assertEquals(
+                "No problem here; file_bug is for failures.", replyBody(empty).get("message"));
         assertTrue(((String) replyBody(real).get("message")).startsWith("Thank you."));
     }
 
@@ -295,7 +293,8 @@ class HostApiTest {
 
     @Test
     void setIntentIsCutToTheContentLimit() {
-        ServerCore core = core(McpConfig.FeedbackConfig.builder(), null, McpConfig.builder().maxContentChars(10));
+        ServerCore core = core(
+                McpConfig.FeedbackConfig.builder(), null, McpConfig.builder().maxContentChars(10));
         inRequest(core, () -> {
             core.setIntent("x".repeat(25));
             return core.toolSpan("add", Map.of("a", 1), run -> null);

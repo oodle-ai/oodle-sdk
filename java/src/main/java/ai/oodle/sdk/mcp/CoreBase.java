@@ -138,7 +138,9 @@ public abstract class CoreBase {
         if (transport.isHttp()) {
             attrs.put(Semconv.NETWORK_PROTOCOL_NAME, Semconv.PROTOCOL_HTTP);
             HttpInfo http = transport.http();
-            if (http != null && http.httpVersion() != null && !http.httpVersion().isEmpty()) {
+            if (http != null
+                    && http.httpVersion() != null
+                    && !http.httpVersion().isEmpty()) {
                 attrs.put(Semconv.NETWORK_PROTOCOL_VERSION, http.httpVersion());
             }
         }
@@ -190,8 +192,8 @@ public abstract class CoreBase {
         InboundMessage inbound = Context.current().get(InboundMessage.KEY);
         if (inbound != null) {
             attrs.putAll(inbound.facts.domain);
-            for (String key : List.of(
-                    Semconv.GEN_AI_TOOL_CALL_INTENT, Semconv.MCP_CLIENT_NAME, Semconv.MCP_CLIENT_VERSION)) {
+            for (String key :
+                    List.of(Semconv.GEN_AI_TOOL_CALL_INTENT, Semconv.MCP_CLIENT_NAME, Semconv.MCP_CLIENT_VERSION)) {
                 Object value = inbound.facts.attributes.get(key);
                 if (value != null) {
                     attrs.put(key, value);

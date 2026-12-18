@@ -99,9 +99,8 @@ public final class ClientCore extends CoreBase {
             Map<String, Object> attrs = new LinkedHashMap<>(facts.domain);
             attrs.putAll(targetAttributes(facts, transport));
             requestIdAttr(message, attrs);
-            Object version = method.equals(Semconv.METHOD_INITIALIZE)
-                    ? params.get("protocolVersion")
-                    : session.protocolVersion;
+            Object version =
+                    method.equals(Semconv.METHOD_INITIALIZE) ? params.get("protocolVersion") : session.protocolVersion;
             if (version instanceof String text) {
                 attrs.put(Semconv.MCP_PROTOCOL_VERSION, text);
             }
@@ -145,8 +144,7 @@ public final class ClientCore extends CoreBase {
             wireParams.put("_meta", newMeta);
             wire.put("params", wireParams);
         }
-        OutboundMessage outbound =
-                new OutboundMessage(this, facts, span, context, transport, wire, traced, started);
+        OutboundMessage outbound = new OutboundMessage(this, facts, span, context, transport, wire, traced, started);
         outbound.setRequestSize(wire);
         return outbound;
     }

@@ -88,7 +88,18 @@ public final class Semconv {
      * hundred bytes to a megabyte; the duration buckets would put every reply in the last bucket.
      */
     public static final List<Long> SIZE_BUCKETS = List.of(
-            100L, 250L, 500L, 1_000L, 2_500L, 5_000L, 10_000L, 25_000L, 50_000L, 100_000L, 250_000L, 500_000L,
+            100L,
+            250L,
+            500L,
+            1_000L,
+            2_500L,
+            5_000L,
+            10_000L,
+            25_000L,
+            50_000L,
+            100_000L,
+            250_000L,
+            500_000L,
             1_000_000L);
 
     public static final String FEEDBACK_TYPE_BUG = "bug";
@@ -225,8 +236,8 @@ public final class Semconv {
             "tools/call",
             "tools/list");
 
-    public static final Set<String> RESOURCE_URI_METHODS = Set.of(
-            "resources/read", "resources/subscribe", "resources/unsubscribe", "notifications/resources/updated");
+    public static final Set<String> RESOURCE_URI_METHODS =
+            Set.of("resources/read", "resources/subscribe", "resources/unsubscribe", "notifications/resources/updated");
 
     /**
      * Keys that the 2026-07-28 MCP revision puts in params._meta of every request. Older clients

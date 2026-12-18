@@ -172,8 +172,7 @@ public final class Feedback {
         properties.put("summary", prop("The feature in one sentence."));
         properties.put("goal", prop(GOAL_DESCRIPTION));
         properties.put(
-                "proposal",
-                prop("What would have helped. For a tool: name, inputs, output and an example call."));
+                "proposal", prop("What would have helped. For a tool: name, inputs, output and an example call."));
         properties.put("workaround", prop("", "What you did instead, for example the calls you combined."));
         properties.put("tool_name", prop("", "Exact name of the tool to change, if any."));
         properties.put(

@@ -155,10 +155,10 @@ public final class ServerCore extends CoreBase {
         if (!params.isEmpty() || message.containsKey("params")) {
             dispatch.put("params", params);
         }
-        InboundMessage inbound =
-                new InboundMessage(this, facts, span, context, transport, dispatch, true, started);
+        InboundMessage inbound = new InboundMessage(this, facts, span, context, transport, dispatch, true, started);
         // The message as received: with the intent and the _meta, which the handler does not
         // see.
+        inbound.received = message;
         inbound.setRequestSize(message);
         if (toolName != null && feedback.isFeedbackTool(toolName)) {
             inbound.dispatch = null;
@@ -310,9 +310,7 @@ public final class ServerCore extends CoreBase {
                 result.put("instructions", own != null && !own.isEmpty() ? own + "\n\n" + extra : extra);
                 out.put("result", result);
             }
-        } else if (method.equals(Semconv.METHOD_TOOLS_CALL)
-                && inbound.dispatch != null
-                && feedback.wantsHint(result)) {
+        } else if (method.equals(Semconv.METHOD_TOOLS_CALL) && inbound.dispatch != null && feedback.wantsHint(result)) {
             String hint = feedback.bugHint();
             List<Object> content = JsonValue.asList(result.get("content"));
             if (hint != null && content != null && !hasText(content, hint)) {
@@ -454,7 +452,8 @@ public final class ServerCore extends CoreBase {
         return new String[] {null, null};
     }
 
-    private static String protocolVersion(Map<String, Object> params, Map<String, Object> meta, TransportInfo transport) {
+    private static String protocolVersion(
+            Map<String, Object> params, Map<String, Object> meta, TransportInfo transport) {
         if (meta.get(Semconv.META_PROTOCOL_VERSION) instanceof String fromMeta) {
             return fromMeta;
         }

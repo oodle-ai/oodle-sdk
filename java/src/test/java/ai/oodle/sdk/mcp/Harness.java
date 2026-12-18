@@ -69,7 +69,9 @@ final class Harness {
 
     static Path specDir() {
         String configured = System.getProperty("oodle.spec.dir");
-        return Path.of(configured != null ? configured : "../spec").toAbsolutePath().normalize();
+        return Path.of(configured != null ? configured : "../spec")
+                .toAbsolutePath()
+                .normalize();
     }
 
     static List<Path> fixturePaths() throws IOException {
@@ -258,7 +260,9 @@ final class Harness {
             for (Map.Entry<String, Object> entry : spec.entrySet()) {
                 Map<String, Object> value = obj(entry.getValue());
                 if (value != null && value.containsKey("$header")) {
-                    out.put(entry.getKey(), request.headers().get(((String) value.get("$header")).toLowerCase(Locale.ROOT)));
+                    out.put(
+                            entry.getKey(),
+                            request.headers().get(((String) value.get("$header")).toLowerCase(Locale.ROOT)));
                 } else if (value != null && value.containsKey("$meta")) {
                     out.put(entry.getKey(), request.meta().get((String) value.get("$meta")));
                 } else if (value != null && value.containsKey("$tool_name")) {
@@ -543,8 +547,8 @@ final class Harness {
                                 run.replies.add(null);
                             } else if (reply != null && reply.containsKey("transport_error")) {
                                 Map<String, Object> err = obj(reply.get("transport_error"));
-                                outbound.fail(errorNamed(
-                                        (String) err.get("type"), (String) err.getOrDefault("message", "")));
+                                outbound.fail(
+                                        errorNamed((String) err.get("type"), (String) err.getOrDefault("message", "")));
                                 run.replies.add(null);
                             } else {
                                 run.replies.add(outbound.complete(reply));
@@ -654,7 +658,8 @@ final class Harness {
 
     private static ContextIds contextIds(Map<String, Object> fixture) {
         Map<String, Object> ambient = obj(fixture.getOrDefault("ambient", Map.of()));
-        ContextIds ids = new ContextIds(traceparentSpanId(ambient.get("traceparent")), new HashSet<>(), new HashSet<>());
+        ContextIds ids =
+                new ContextIds(traceparentSpanId(ambient.get("traceparent")), new HashSet<>(), new HashSet<>());
         for (Object rawItem : list(fixture.get("exchange"))) {
             Map<String, Object> item = obj(rawItem);
             Map<String, Object> request = obj(item.get("request"));
@@ -665,7 +670,8 @@ final class Harness {
                 ids.meta().add(metaId);
             }
             HttpInfo http = itemHttp(fixture, item);
-            String httpId = http == null ? null : traceparentSpanId(http.headers().get("traceparent"));
+            String httpId =
+                    http == null ? null : traceparentSpanId(http.headers().get("traceparent"));
             if (httpId != null) {
                 ids.http().add(httpId);
             }
@@ -681,7 +687,8 @@ final class Harness {
             if (span.getKind() != SpanKind.SERVER && span.getKind() != SpanKind.CLIENT) {
                 continue;
             }
-            Map<String, Object> request = run.requestOf.get(span.getSpanContext().getSpanId());
+            Map<String, Object> request =
+                    run.requestOf.get(span.getSpanContext().getSpanId());
             if (request == null) {
                 throw new MismatchError("span " + show(span.getName()) + " belongs to no request");
             }
@@ -724,11 +731,14 @@ final class Harness {
             Map<String, Object> status = obj(want.get("status"));
             String statusName = span.getStatus().getStatusCode().name();
             if (!statusName.equals(status.get("code"))) {
-                throw new MismatchError(path + ".status: expected " + status.get("code") + ", got " + statusName
-                        + " (" + show(span.getStatus().getDescription()) + ")");
+                throw new MismatchError(path + ".status: expected " + status.get("code") + ", got " + statusName + " ("
+                        + show(span.getStatus().getDescription()) + ")");
             }
             if (status.containsKey("description")) {
-                match(status.get("description"), span.getStatus().getDescription(), path + ".status.description",
+                match(
+                        status.get("description"),
+                        span.getStatus().getDescription(),
+                        path + ".status.description",
                         run.byName);
             }
             if (want.containsKey("parent")) {
@@ -821,10 +831,12 @@ final class Harness {
         }
         for (String name : named) {
             List<MetricPoint> points = actual.getOrDefault(name, List.of());
-            long wanted = expected.stream().filter(e -> name.equals(obj(e).get("name"))).count();
+            long wanted = expected.stream()
+                    .filter(e -> name.equals(obj(e).get("name")))
+                    .count();
             if (points.size() != wanted) {
-                throw new MismatchError("metrics." + name + ": expected " + wanted + " points, got " + points.size()
-                        + ": " + points);
+                throw new MismatchError(
+                        "metrics." + name + ": expected " + wanted + " points, got " + points.size() + ": " + points);
             }
         }
         for (int i = 0; i < expected.size(); i++) {
@@ -832,10 +844,11 @@ final class Harness {
             List<MetricPoint> points = actual.getOrDefault((String) want.get("name"), List.of());
             String valueKey = want.containsKey("count") ? "count" : "value";
             double wantValue = ((Number) want.get(valueKey)).doubleValue();
-            boolean hit = points.stream().anyMatch(p -> sameAttributes(p.attributes(), obj(want.get("attributes")))
-                    && p.value() == wantValue
-                    && (!want.containsKey("sum")
-                            || (p.sum() != null && p.sum() == ((Number) want.get("sum")).doubleValue())));
+            boolean hit = points.stream()
+                    .anyMatch(p -> sameAttributes(p.attributes(), obj(want.get("attributes")))
+                            && p.value() == wantValue
+                            && (!want.containsKey("sum")
+                                    || (p.sum() != null && p.sum() == ((Number) want.get("sum")).doubleValue())));
             if (!hit) {
                 String wantedSum = want.containsKey("sum") ? " and sum " + show(want.get("sum")) : "";
                 throw new MismatchError("metrics[" + i + "] " + want.get("name") + ": no point with attributes "
@@ -863,8 +876,8 @@ final class Harness {
             List<String> seen = records.stream()
                     .map(r -> r.getLoggerName() + " " + levelName(r.getLevel()) + " " + r.getMessage())
                     .toList();
-            throw new MismatchError("log: expected " + expected.size() + " records, got " + records.size() + ": "
-                    + seen);
+            throw new MismatchError(
+                    "log: expected " + expected.size() + " records, got " + records.size() + ": " + seen);
         }
         for (int i = 0; i < expected.size(); i++) {
             Map<String, Object> want = obj(expected.get(i));
@@ -874,8 +887,8 @@ final class Harness {
                         "log[" + i + "]: expected logger " + want.get("logger") + ", got " + record.getLoggerName());
             }
             if (want.containsKey("level") && !levelName(record.getLevel()).equals(want.get("level"))) {
-                throw new MismatchError(
-                        "log[" + i + "]: expected level " + want.get("level") + ", got " + levelName(record.getLevel()));
+                throw new MismatchError("log[" + i + "]: expected level " + want.get("level") + ", got "
+                        + levelName(record.getLevel()));
             }
             for (String needle : strings(want.get("contains"))) {
                 if (!record.getMessage().contains(needle)) {

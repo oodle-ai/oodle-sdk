@@ -131,10 +131,11 @@ class DomainAndMetricsTest {
         assertTrue(settings.feedback().enabled());
         assertFalse(settings.captureContent());
         assertEquals(12, settings.maxContentChars());
-        McpConfig.Settings code = McpConfig.builder().captureContent(true).build().resolve(env::get);
+        McpConfig.Settings code =
+                McpConfig.builder().captureContent(true).build().resolve(env::get);
         assertTrue(code.captureContent());
-        McpConfig.Settings otel = McpConfig.defaults()
-                .resolve(Map.of(McpConfig.ENV_OTEL_CAPTURE_CONTENT, "false")::get);
+        McpConfig.Settings otel =
+                McpConfig.defaults().resolve(Map.of(McpConfig.ENV_OTEL_CAPTURE_CONTENT, "false")::get);
         assertFalse(otel.captureContent());
     }
 
@@ -153,7 +154,8 @@ class DomainAndMetricsTest {
             ServerCore core = new ServerCore(McpConfig.defaults(), null, telemetry.options());
             core.receive(Map.of("jsonrpc", "2.0", "id", 1L, "method", "ping"), TransportInfo.stdio(null))
                     .complete(Map.of("jsonrpc", "2.0", "id", 1L, "result", Map.of()));
-            Map<String, Object> point = telemetry.points(Semconv.METRIC_SERVER_OPERATION_DURATION).get(0);
+            Map<String, Object> point =
+                    telemetry.points(Semconv.METRIC_SERVER_OPERATION_DURATION).get(0);
             String id = (String) point.get(Semconv.SERVICE_INSTANCE_ID);
             assertTrue(id.endsWith(":" + ProcessHandle.current().pid()), id);
         }
@@ -176,7 +178,8 @@ class DomainAndMetricsTest {
             ServerCore core = new ServerCore(McpConfig.defaults(), null, telemetry.options());
             core.receive(Map.of("jsonrpc", "2.0", "id", 1L, "method", "ping"), TransportInfo.stdio(null))
                     .complete(Map.of("jsonrpc", "2.0", "id", 1L, "result", Map.of()));
-            Map<String, Object> point = telemetry.points(Semconv.METRIC_SERVER_OPERATION_DURATION).get(0);
+            Map<String, Object> point =
+                    telemetry.points(Semconv.METRIC_SERVER_OPERATION_DURATION).get(0);
             assertFalse(point.containsKey(Semconv.SERVICE_INSTANCE_ID));
         }
     }

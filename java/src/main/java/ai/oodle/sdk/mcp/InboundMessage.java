@@ -22,6 +22,8 @@ public final class InboundMessage extends Operation {
     private final ServerCore server;
     Map<String, Object> dispatch;
     Map<String, Object> answer;
+    // The message as received, to measure it again when the id arrives late.
+    Map<String, Object> received;
 
     InboundMessage(
             ServerCore server,
@@ -54,6 +56,24 @@ public final class InboundMessage extends Operation {
     /** The reply the core made itself (a feedback tool), else {@code null}. */
     public Map<String, Object> answer() {
         return answer;
+    }
+
+    /**
+     * Give the JSON-RPC id of the request when the library shows it to the hook only with the
+     * reply. The hook gave {@link ServerCore#receive} the message with an {@code id} of {@code
+     * null}; this puts the real id on the span and measures the request again with it. Call it
+     * before {@link #complete}.
+     */
+    public void setRequestId(Object id) {
+        if (!traced || isDone() || id == null || received == null) {
+            return;
+        }
+        Map<String, Object> message = new LinkedHashMap<>(received);
+        message.put("id", id);
+        String requestId = Messages.requestId(message);
+        facts.attributes.put(ai.oodle.sdk.Semconv.JSONRPC_REQUEST_ID, requestId);
+        span.setAttribute(ai.oodle.sdk.Semconv.JSONRPC_REQUEST_ID, requestId);
+        setRequestSize(message);
     }
 
     /**
