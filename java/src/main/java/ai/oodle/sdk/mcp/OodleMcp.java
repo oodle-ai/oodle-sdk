@@ -8,6 +8,7 @@ import ai.oodle.sdk.mcp.hooks.LegacyStatelessTransport;
 import ai.oodle.sdk.mcp.hooks.LegacyStreamableProvider;
 import ai.oodle.sdk.mcp.hooks.ModernClientTransport;
 import ai.oodle.sdk.mcp.hooks.ModernRequestManager;
+import ai.oodle.sdk.mcp.hooks.ServerHook;
 import io.modelcontextprotocol.json.McpJsonMapper;
 import io.modelcontextprotocol.modern.server.McpRequestManager;
 import io.modelcontextprotocol.spec.McpClientTransport;
@@ -126,6 +127,15 @@ public final class OodleMcp {
     // -- the 2025-11-25 (legacy) server ------------------------------------------
 
     /** A stdio or SSE server: wrap its transport provider. */
+    /**
+     * The core behind a server wrapper that {@code instrument} gave, or {@code null} for an object
+     * the SDK did not wrap. A host that runs the real tools behind one wrapper tool uses it: {@link
+     * ServerCore#toolSpan}, {@link ServerCore#setIntent} and {@link ServerCore#recordFeedback}.
+     */
+    public static ServerCore serverCore(Object instrumented) {
+        return instrumented instanceof ServerHook hook ? hook.core() : null;
+    }
+
     public static McpServerTransportProvider instrument(McpServerTransportProvider provider) {
         return instrument(provider, Options.defaults());
     }

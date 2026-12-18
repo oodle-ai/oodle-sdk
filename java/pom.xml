@@ -115,7 +115,7 @@
         <version>3.5.4</version>
         <configuration>
           <systemPropertyVariables>
-            <oodle.spec.dir>${project.basedir}/../spec</oodle.spec.dir>
+            <spec.dir>${project.basedir}/../spec</spec.dir>
           </systemPropertyVariables>
         </configuration>
       </plugin>
@@ -155,6 +155,15 @@
       <resource>
         <directory>src/main/resources</directory>
         <filtering>true</filtering>
+      </resource>
+      <!-- The jar carries the license files of the repository root. -->
+      <resource>
+        <directory>..</directory>
+        <targetPath>META-INF</targetPath>
+        <includes>
+          <include>LICENSE</include>
+          <include>NOTICE</include>
+        </includes>
       </resource>
     </resources>
   </build>

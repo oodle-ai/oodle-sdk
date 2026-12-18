@@ -23,7 +23,7 @@ import reactor.core.publisher.Mono;
  * notification with its JSON-RPC id, and every reply as the client gets it. A modern server keeps
  * no session: each request carries the protocol version and the client in its {@code _meta}.
  */
-public final class ModernRequestManager implements McpRequestManager {
+public final class ModernRequestManager implements McpRequestManager, ServerHook {
 
     private static final Logger LOGGER = Logging.mcp();
 
@@ -139,5 +139,10 @@ public final class ModernRequestManager implements McpRequestManager {
                     .doOnError(error -> Faults.fail(inbound, error))
                     .doOnSuccess(ignored -> Faults.run("complete", () -> inbound.complete(null)));
         });
+    }
+
+    @Override
+    public ServerCore core() {
+        return core;
     }
 }

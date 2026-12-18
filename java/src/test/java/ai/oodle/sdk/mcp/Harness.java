@@ -68,7 +68,7 @@ final class Harness {
     private Harness() {}
 
     static Path specDir() {
-        String configured = System.getProperty("oodle.spec.dir");
+        String configured = System.getProperty("spec.dir");
         return Path.of(configured != null ? configured : "../spec")
                 .toAbsolutePath()
                 .normalize();

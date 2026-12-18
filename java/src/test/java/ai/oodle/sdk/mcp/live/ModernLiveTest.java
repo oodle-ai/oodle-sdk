@@ -4,6 +4,7 @@ package ai.oodle.sdk.mcp.live;
 import static ai.oodle.sdk.mcp.live.LiveSupport.attr;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -173,6 +174,8 @@ class ModernLiveTest {
         try (LiveSupport.Telemetry telemetry = new LiveSupport.Telemetry()) {
             McpRequestManager once = server(telemetry);
             assertSame(once, OodleMcp.instrument(once));
+            assertNotNull(OodleMcp.serverCore(once), "the host API reaches the core");
+            assertNull(OodleMcp.serverCore(new Object()));
         }
     }
 }

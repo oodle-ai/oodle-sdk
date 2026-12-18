@@ -20,7 +20,7 @@ import reactor.core.publisher.Mono;
  * <p>The server gives the transport one handler for every message; the hook wraps that handler, so
  * it sees each request with its id and each reply as the client gets it.
  */
-public final class LegacyStatelessTransport implements McpStatelessServerTransport {
+public final class LegacyStatelessTransport implements McpStatelessServerTransport, ServerHook {
 
     private static final Logger LOGGER = Logging.mcp();
 
@@ -118,5 +118,10 @@ public final class LegacyStatelessTransport implements McpStatelessServerTranspo
         ai.oodle.sdk.mcp.HttpInfo http = HttpContext.of(context);
         return TransportInfo.http(
                 http != null ? http : new ai.oodle.sdk.mcp.HttpInfo(Map.of(), null, null, null), null);
+    }
+
+    @Override
+    public ServerCore core() {
+        return core;
     }
 }

@@ -51,7 +51,7 @@ import reactor.core.publisher.Mono;
  * the hook reads them by reflection, and the live tests prove it on each supported release. When a
  * field moves, the hook logs once and lets every message through without a span.
  */
-public final class LegacyStreamableProvider implements McpStreamableServerTransportProvider {
+public final class LegacyStreamableProvider implements McpStreamableServerTransportProvider, ServerHook {
 
     private static final Logger LOGGER = Logging.mcp();
     private static final Field FACTORY_HANDLERS =
@@ -505,5 +505,10 @@ public final class LegacyStreamableProvider implements McpStreamableServerTransp
             end();
             inner.close();
         }
+    }
+
+    @Override
+    public ServerCore core() {
+        return core;
     }
 }

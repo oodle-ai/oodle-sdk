@@ -30,7 +30,7 @@ import reactor.core.publisher.Mono;
  * server's session handles it, and whose transport passes each reply through the core before it
  * goes to the client.
  */
-public final class LegacySessionProvider implements McpServerTransportProvider {
+public final class LegacySessionProvider implements McpServerTransportProvider, ServerHook {
 
     private static final Logger LOGGER = Logging.mcp();
 
@@ -264,5 +264,10 @@ public final class LegacySessionProvider implements McpServerTransportProvider {
             end();
             inner.close();
         }
+    }
+
+    @Override
+    public ServerCore core() {
+        return core;
     }
 }

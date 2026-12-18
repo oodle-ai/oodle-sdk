@@ -4,7 +4,8 @@ Open-source OpenTelemetry instrumentation from [Oodle](https://oodle.ai).
 
 The first module is MCP observability: traces and metrics for
 [Model Context Protocol](https://modelcontextprotocol.io) servers and clients,
-in Python (`oodle_sdk.mcp`) and TypeScript (`@oodle-ai/sdk/mcp`), plus agent
+in Python (`oodle_sdk.mcp`), TypeScript (`@oodle-ai/sdk/mcp`) and Java
+(`ai.oodle.sdk.mcp`), plus agent
 **intent** on each tool call and agent **feedback** tools (`report_bug`,
 `request_feature`). It sends data through the OpenTelemetry API, so any OTLP
 backend can receive it. A module for agent observability will follow.
@@ -13,11 +14,13 @@ backend can receive it. A module for agent observability will follow.
 | --- | --- | --- | --- |
 | Python | PyPI [`oodle-sdk`](python/) | `oodle_sdk.mcp` | `mcp` 1.21.1 and later, `mcp` 2.x, `fastmcp` 2.x and 4.x |
 | TypeScript | npm [`@oodle-ai/sdk`](typescript/) | `@oodle-ai/sdk/mcp` | `@modelcontextprotocol/sdk` 1.13 and later, `@modelcontextprotocol/server` and `client` 2.x |
+| Java | Maven [`ai.oodle:oodle-sdk`](java/) | `ai.oodle.sdk.mcp` | MCP Java SDK (`io.modelcontextprotocol.sdk:mcp-core`) 2.2 and later, both its 2025-11-25 and its 2026-07-28 API; Java 17 and later |
 
 > **Status:** Python 0.1.1 is the current release. The API can still change
 > before 1.0; the [CHANGELOG](CHANGELOG.md) lists every change. The first
 > TypeScript release is in preparation: until it is on npm, build the package
-> from this repository (see the *Develop* section of its README).
+> from this repository (see the *Develop* section of its README). The same is
+true for the first Java release on Maven Central.
 
 ## Quickstart: Python
 
@@ -133,6 +136,29 @@ OTEL_SERVICE_NAME=weather-mcp \
        --import @oodle-ai/sdk/mcp/register server.mjs
 ```
 
+## Quickstart: Java
+
+```java
+// Standard OpenTelemetry setup first: the SDK uses the global OpenTelemetry.
+var transport = HttpServletStreamableServerTransportProvider.builder()
+        .mcpEndpoint("/mcp")
+        .contextExtractor(OodleMcpServlet.contextExtractor())
+        .build();
+
+// One call: spans, metrics, the intent argument and the feedback tools.
+var server = McpServer.sync(OodleMcp.instrument(transport, McpConfig.builder()
+                .feedback(McpConfig.FeedbackConfig.builder().team("the weather team").build())
+                .build()))
+        .serverInfo("weather", "1.0.0")
+        .toolCall(forecastTool, (exchange, request) -> forecast(request))
+        .build();
+```
+
+`OodleMcp.instrument` wraps the transport (stdio, SSE, streamable or
+stateless HTTP) or the `McpRequestManager` of the 2026-07-28 API, and
+`OodleMcp.instrumentClient` wraps a client transport. The
+[Java README](java/README.md) has the table of what to wrap.
+
 ## What you get
 
 - One `SERVER` span per JSON-RPC request on the server and one `CLIENT` span
@@ -143,7 +169,7 @@ OTEL_SERVICE_NAME=weather-mcp \
 - The trace context travels from the client to the server in `params._meta`,
   so an agent's prompt and every tool call it makes are **one trace**, also
   over stdio and across languages (a TypeScript client and a Python server,
-  or the reverse). The handler runs in the server span's context, so the
+  or the reverse, and the same with Java). The handler runs in the server span's context, so the
   HTTP and database spans it makes are its children.
 - Metrics `mcp.server.operation.duration`, `mcp.client.operation.duration`,
   `mcp.server.session.duration` and `mcp.client.session.duration`, with a
@@ -181,8 +207,8 @@ Code options win over environment variables, which win over defaults, with
 one exception: `OODLE_MCP_INTENT=false` and `OODLE_MCP_FEEDBACK=false` turn
 the feature off also when code turned it on, so an operator can quiet a
 deployment. No environment variable turns a feature on. The Python names are
-below; TypeScript uses the same names in `camelCase` (`captureContent`,
-`attributesProvider`).
+below; TypeScript and Java (`McpConfig.builder()`) use the same names in
+`camelCase` (`captureContent`, `attributesProvider`).
 
 | Option | Default | Environment | Meaning |
 | --- | --- | --- | --- |
@@ -205,7 +231,8 @@ core that `instrument` returns: `core.tool_span(name, args)` opens one
 `core.set_intent(value)` records an intent found inside nested arguments,
 and `core.record_feedback(tool, args)` records a feedback call the wrapper
 received. The attribute names are public as `oodle_sdk.semconv` and the
-`semconv` export of `@oodle-ai/sdk`. The package READMEs show the pattern.
+`semconv` export of `@oodle-ai/sdk` and `ai.oodle.sdk.Semconv` in Java
+(`OodleMcp.serverCore(wrapper)` gives the Java core). The package READMEs show the pattern.
 
 Precedence among the domain sources: `attributes_provider` over
 `baggage_attributes` over `attributes`. A domain key never replaces an
@@ -284,13 +311,14 @@ backend. The usual environment variables apply (`OTEL_SERVICE_NAME`,
 
 ```
 spec/        language-neutral contract: attributes, intent, feedback schema,
-             propagation rules, golden fixtures shared by both languages,
+             propagation rules, golden fixtures shared by all languages,
              the draft upstream proposal
 docs/design  the design record
 python/      PyPI oodle-sdk
 typescript/  npm @oodle-ai/sdk
+java/        Maven ai.oodle:oodle-sdk
 e2e/         cross-language end-to-end test: a client in one language with
-             a server in the other, over stdio and streamable HTTP, gives
+             a server in another, over stdio and streamable HTTP, gives
              one trace
 ```
 

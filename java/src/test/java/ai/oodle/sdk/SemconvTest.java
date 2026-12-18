@@ -23,7 +23,7 @@ import org.junit.jupiter.api.Test;
 class SemconvTest {
 
     private static Path specDir() {
-        String configured = System.getProperty("oodle.spec.dir");
+        String configured = System.getProperty("spec.dir");
         return Path.of(configured != null ? configured : "../spec");
     }
 

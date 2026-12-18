@@ -32,9 +32,9 @@ PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ("local tool name", re.compile("open" + "session", re.IGNORECASE)),
     ("local tool name", re.compile("mah" + "ega", re.IGNORECASE)),
     # A vendor attribute name: the company prefix followed by a name. The
-    # domain `oodle.ai` and the package names (`oodle_sdk`, `oodle-sdk`) do
-    # not match.
-    ("vendor attribute name", re.compile(r"\boodle\.(?!ai\b)[a-z_]", re.IGNORECASE)),
+    # domain `oodle.ai`, the package names (`oodle_sdk`, `oodle-sdk`) and the
+    # Java packages under `ai.oodle` do not match.
+    ("vendor attribute name", re.compile(r"(?<!\bai\.)\boodle\.(?!ai\b)[a-z_]", re.IGNORECASE)),
     ("internal host file", re.compile("mcp_" + "fastmcp\\.py")),
     ("internal host symbol", re.compile("_pop_" + "nested_intent")),
     ("internal host symbol", re.compile("Oodle" + "ContextMiddleware")),
