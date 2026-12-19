@@ -11,7 +11,7 @@ agent observability comes later as a sibling module in the same packages.
 
 - `docs/design/mcp.md` is the design record. A change to a decision needs
   a reason in the PR and an edit there.
-- `spec/` is the contract both languages implement. Change a fixture
+- `spec/` is the contract every language implements. Change a fixture
   before you change code. `uv run spec/tools/validate_fixtures.py` checks
   the fixtures, the attribute list and the rule ids against each other.
 - Names: an existing semantic-convention name when one fits, else a name
@@ -121,6 +121,37 @@ agent observability comes later as a sibling module in the same packages.
   Node, once with `require` and once with `--import`; vitest loads modules
   itself, so it cannot cover those paths.
 
+## Java package (`java/`)
+
+- JDK 17 or later and Maven 3.9: `mvn test` (fixtures, unit and live
+  tests), `mvn spotless:check` (`spotless:apply` fixes it). The compiler
+  runs with `-Xlint:all -Werror`. CI also runs `-Dotel.version=1.32.0
+  -Dmcp.version=2.2.0` on Java 17 (the floors) and the newest OpenTelemetry.
+- The only runtime dependency is `opentelemetry-api`; `mcp-core` and the
+  servlet API are `provided` and optional. Never add another.
+- `ai.oodle.sdk.mcp` holds the core (no MCP import, except `OodleMcp` and
+  `OodleMcpServlet`); `ai.oodle.sdk.mcp.hooks` holds the wrappers of the MCP
+  Java SDK. `Codec` converts the 2025-11-25 records, `ModernCodec` the
+  2026-07-28 ones, both through the library's own mapper. Keep the original
+  id object: the library matches replies by `equals`.
+- Every SDK step inside a hook goes through `Faults` (`call`, `run`,
+  `fail`): a fault of the SDK must never fail a call.
+- The streamable HTTP hook reads private fields by reflection
+  (`DefaultMcpStreamableServerSessionFactory.requestHandlers`,
+  `McpAsyncServerExchange.session`). A new MCP SDK release needs the live
+  tests before the floor or the pin moves.
+- A stateless server keeps no `initialize`, so `mcp.client.name` comes from
+  the User-Agent there (`Java-http-client` for the Java client).
+- `OodleMcp.serverCore(wrapper)` gives the core to a host that runs tools
+  behind a wrapper tool. A new server hook implements `ServerHook`.
+- `Semconv.java` is the constants module; `SemconvTest` checks it against
+  `spec/mcp/attributes.md`.
+- The `release` profile (sources, javadoc, `bc` signer, Central upload)
+  runs only in `release-java.yml`; `docs/releasing.md` has the setup. The
+  javadoc fails on a warning: check with `mvn -Prelease -DskipTests
+  -Dgpg.skip verify`. A version change also moves `sdk.version` in
+  `e2e/cross-language/java/pom.xml`.
+
 ## Cross-language e2e (`e2e/cross-language/`)
 
 - `run.py` is stdlib only and builds its own `.venv` with `uv` on the first
@@ -131,8 +162,14 @@ agent observability comes later as a sibling module in the same packages.
   the link needs `npm run build` there first. Two copies of
   `@opentelemetry/api` load (one per `node_modules`); they share one global
   registry, so the providers and the propagator still meet.
-- Both sides write the same span record (`spans_sink.py`, `spans_sink.mjs`);
-  change both when the record changes.
+- Every side writes the same span record (`spans_sink.py`,
+  `spans_sink.mjs`, `java/src/main/java/e2e/SpansSink.java`); change all
+  three when the record changes.
+- The Java side builds once into `java/target` (the package goes to the
+  local Maven repository first). Delete that folder after a change to the
+  package, or `run.py` uses the old build. Its pom imports the
+  OpenTelemetry BOM: the package asks for an older API than the SDK there,
+  and an API older than the SDK fails at start.
 - Over HTTP the Python client passes `server_url` to `instrument_client`:
   the transport object is built before the process instruments its first
   session, so the SDK's URL hint cannot reach it. A host that installs the

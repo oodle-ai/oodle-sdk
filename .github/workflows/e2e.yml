@@ -6,10 +6,11 @@ on:
       - "e2e/**"
       - "python/**"
       - "typescript/**"
+      - "java/**"
       - ".github/workflows/e2e.yml"
   push:
     branches: [main]
-    paths: ["e2e/**", "python/**", "typescript/**"]
+    paths: ["e2e/**", "python/**", "typescript/**", "java/**"]
 
 permissions:
   contents: read
@@ -33,6 +34,11 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: "3.12"
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
       - run: npm ci
         working-directory: typescript
       - run: npm run build

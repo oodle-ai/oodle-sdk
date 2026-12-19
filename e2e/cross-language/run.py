@@ -10,13 +10,15 @@ reads both files and checks the contract across the language border: one
 trace id, the client span as the parent of the server span, and the
 server attributes of the call.
 
-Usage: run.py [--pair ts-py,py-ts,...] [--transport stdio,http]
-              [--python PATH] [--node PATH]
+Usage: run.py [--pair ts-py,py-java,...] [--transport stdio,http]
+              [--python PATH] [--node PATH] [--java PATH] [--mvn PATH]
 
 The Python side runs in `.venv` next to this file (built with `uv` on the
 first run: the package in `../../python`, `mcp` 1.x, the OpenTelemetry SDK).
 The Node side needs `npm ci` in this directory and `npm run build` in
-`../../typescript` first.
+`../../typescript` first. The Java side is the Maven project in `java/`,
+built on the first run of a Java pairing (the package in `../../java` is
+installed in the local Maven repository first); it needs a JDK 17 or later.
 """
 
 from __future__ import annotations
@@ -34,7 +36,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
-PAIRS = ["ts-py", "py-ts", "py-py", "ts-ts"]
+LANGUAGES = ["py", "ts", "java"]
+PAIRS = [f"{client}-{server}" for client in LANGUAGES for server in LANGUAGES]
 TRANSPORTS = ["stdio", "http"]
 TIMEOUT_S = 120
 SERVER_START_S = 30
@@ -74,7 +77,33 @@ def python_interpreter(explicit: str | None) -> str:
     return str(python)
 
 
-def commands(python: str, node: str) -> dict[str, dict[str, list[str]]]:
+def java_classpath(mvn: str) -> str:
+    """The class path of the Java side; builds it when it is missing."""
+    classpath = HERE / "java" / "target" / "classpath.txt"
+    jar = HERE / "java" / "target" / "cross-language-java-0.0.0.jar"
+    if not classpath.exists() or not jar.exists():
+        subprocess.run(
+            [mvn, "-q", "-B", "install", "-DskipTests"], cwd=ROOT / "java", check=True
+        )
+        subprocess.run(
+            [
+                mvn,
+                "-q",
+                "-B",
+                "package",
+                "dependency:build-classpath",
+                f"-Dmdep.outputFile={classpath}",
+            ],
+            cwd=HERE / "java",
+            check=True,
+        )
+    return f"{jar}{os.pathsep}{classpath.read_text(encoding='utf-8').strip()}"
+
+
+def commands(
+    python: str, node: str, java: str, classpath: str | None
+) -> dict[str, dict[str, list[str]]]:
+    java_cmd = [java, "-cp", classpath or ""]
     return {
         "py": {
             "client": [python, str(HERE / "client.py")],
@@ -84,7 +113,18 @@ def commands(python: str, node: str) -> dict[str, dict[str, list[str]]]:
             "client": [node, str(HERE / "client.mjs")],
             "server": [node, str(HERE / "server.mjs")],
         },
+        "java": {
+            "client": [*java_cmd, "e2e.Client"],
+            "server": [*java_cmd, "e2e.Server"],
+        },
     }
+
+
+def java_binary() -> str:
+    home = os.environ.get("JAVA_HOME")
+    if home and (Path(home) / "bin" / "java").exists():
+        return str(Path(home) / "bin" / "java")
+    return shutil.which("java") or "java"
 
 
 def read_spans(path: Path) -> list[dict]:
@@ -269,6 +309,8 @@ def main() -> int:
         help="comma-separated transports: stdio, http (streamable HTTP)",
     )
     parser.add_argument("--node", default=shutil.which("node") or "node")
+    parser.add_argument("--java", default=java_binary())
+    parser.add_argument("--mvn", default=shutil.which("mvn") or "mvn")
     args = parser.parse_args()
     pairs = [p.strip() for p in args.pair.split(",") if p.strip()]
     for pair in pairs:
@@ -278,7 +320,10 @@ def main() -> int:
     for transport in transports:
         if transport not in TRANSPORTS:
             parser.error(f"unknown transport {transport!r}; choose from {TRANSPORTS}")
-    cmds = commands(python_interpreter(args.python), args.node)
+    langs = {lang for pair in pairs for lang in pair.split("-")}
+    python = python_interpreter(args.python) if "py" in langs else ""
+    classpath = java_classpath(args.mvn) if "java" in langs else None
+    cmds = commands(python, args.node, args.java, classpath)
     runs = [(pair, transport) for transport in transports for pair in pairs]
     failed = 0
     for pair, transport in runs:

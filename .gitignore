@@ -22,3 +22,7 @@ coverage/
 
 # Cross-language e2e
 e2e/cross-language/.venv/
+e2e/cross-language/java/target/
+
+# Java
+java/target/

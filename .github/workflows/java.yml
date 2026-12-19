@@ -1,0 +1,65 @@
+name: java
+
+on:
+  pull_request:
+    paths:
+      - "java/**"
+      - "spec/**"
+      - ".github/workflows/java.yml"
+  push:
+    branches: [main]
+    paths:
+      - "java/**"
+      - "spec/**"
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: java
+
+jobs:
+  lint:
+    name: Format
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - run: mvn -B -ntp spotless:check
+
+  test:
+    name: Fixtures and live (java ${{ matrix.java }}, otel ${{ matrix.otel }}, mcp ${{ matrix.mcp }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The lowest releases the package supports: Java 17, the
+          # OpenTelemetry API floor in pom.xml and the first MCP SDK 2.2.
+          # Move this row when the floor in pom.xml moves.
+          - { java: "17", otel: "1.32.0", mcp: "2.2.0" }
+          # The versions pom.xml builds with.
+          - { java: "21", otel: "default", mcp: "default" }
+          # The newest OpenTelemetry on the newest Java.
+          - { java: "25", otel: "1.69.1", mcp: "default" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+          cache: maven
+      - name: Test
+        env:
+          OTEL: ${{ matrix.otel }}
+          MCP: ${{ matrix.mcp }}
+        run: |
+          args=()
+          if [ "$OTEL" != "default" ]; then args+=("-Dotel.version=$OTEL"); fi
+          if [ "$MCP" != "default" ]; then args+=("-Dmcp.version=$MCP"); fi
+          mvn -B -ntp verify "${args[@]}"

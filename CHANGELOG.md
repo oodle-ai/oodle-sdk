@@ -26,6 +26,15 @@ own version; a line names the package it affects.
 
 ### Added
 
+- java: a Java package, `ai.oodle:oodle-sdk` (`ai.oodle.sdk.mcp`), for
+  servers and clients of the MCP Java SDK 2.2 and later, on both of its
+  APIs (2025-11-25 and 2026-07-28) and on stdio, SSE, streamable HTTP and
+  stateless HTTP. `OodleMcp.instrument` and `OodleMcp.instrumentClient` wrap
+  the object the library hands messages to; the core passes every golden
+  fixture. `release-java.yml` publishes it to Maven Central from a
+  `java-vX.Y.Z` tag, signed, behind an environment approval.
+- e2e: the cross-language test runs all nine pairings of Python,
+  TypeScript and Java, over stdio and over streamable HTTP.
 - spec, python, typescript: every metric point carries
   `service.instance.id` (`<pod or host>:<pid>`, the pod from the
   resource's `k8s.pod.name` or the hostname) when the resource of the

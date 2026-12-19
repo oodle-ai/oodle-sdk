@@ -6,7 +6,7 @@ This file is the design record. The contract that implements it is in [`spec/`](
 
 ## 1. Goal
 
-Give MCP server authors one open-source SDK (TypeScript and Python) that:
+Give MCP server authors one open-source SDK (TypeScript, Python and Java) that:
 
 1. Attaches to an MCP server with one call, or with no code change under OpenTelemetry auto-instrumentation.
 2. Sends traces and metrics through the OpenTelemetry API only, so any OTLP backend gets the data (Oodle first).
@@ -36,6 +36,7 @@ oodle-sdk/
       otlp.py               optional: configure() for OTLP export to Oodle
   typescript/               npm: @oodle-ai/sdk  (subpath exports)
     src/core/  src/mcp/  src/otlp/
+  java/                     Maven: ai.oodle:oodle-sdk  package: ai.oodle.sdk.mcp
   examples/                 py-fastmcp, py-lowlevel, ts-v1, ts-v2, cross-language
   .github/workflows/        lint, type check, test matrix, release
 ```
@@ -52,6 +53,15 @@ oodle-sdk/
 | Manual, one call | `oodle_sdk.mcp.instrument(server, intent=..., feedback=...)` for the `mcp` low-level `Server`, `FastMCP` (mcp 1.x), `MCPServer` (mcp 2.x) and standalone `fastmcp` | `instrumentMcpServer(server, opts)` for `McpServer` and `Server` (SDK v1 and v2 packages); `instrumentMcpClient(client)` |
 | Auto | `McpInstrumentor` (a `BaseInstrumentor`), entry point `oodle_mcp`, so `opentelemetry-instrument` loads it. `OTEL_PYTHON_DISABLED_INSTRUMENTATIONS=oodle_mcp` turns it off | `OodleMcpInstrumentation` (an `InstrumentationBase`) for `registerInstrumentations` and `NodeSDK({instrumentations})`; `--import @oodle-ai/sdk/mcp/register` for ESM |
 | Client | `instrument_client(session)`; the instrumentor also patches `ClientSession` | the instrumentation patches `Client`; a manual wrapper too |
+
+Java (added later, for the MCP Java SDK 2.2 and later): `OodleMcp.instrument(...)` wraps the object the library hands messages to and gives back an object of the same type; `OodleMcp.instrumentClient(transport)` wraps a client transport. There is no zero-code mode yet: the Java SDK has no plugin point that a library can use without a Java agent, and a Java agent is a separate artifact with its own release process. The Java package depends on `opentelemetry-api` only (there is no instrumentation base to share); `mcp-core` and the servlet API are optional.
+
+Where the Java SDK is hooked (from reading the library at 2.2.1):
+
+- The 2025-11-25 API (`io.modelcontextprotocol.server`): the transport provider. stdio and SSE: a wrapper of `McpServerTransportProvider` that wraps each `McpServerSession` (inbound) and the session's transport (the reply). Streamable HTTP: a wrapper of `McpStreamableServerTransportProvider` that wraps the request handlers of the session factory; the handler map is a private field, read by reflection, and a fault there leaves the server untraced, never broken. Stateless HTTP: a wrapper of `McpStatelessServerTransport` around the `McpStatelessServerHandler`.
+- The 2026-07-28 API (`io.modelcontextprotocol.modern`): a decorator of `McpRequestManager`, the object every modern transport calls.
+- Clients of both APIs: a wrapper of the client transport (`sendMessage` for the request, the inbound handler for the reply).
+- The handler context: a Reactor schedule hook carries the OpenTelemetry context to the thread that runs a synchronous handler. `OodleMcpServlet.contextExtractor()` puts the HTTP request (headers, peer, protocol) of each message in the transport context, for rule 2b.
 
 Hook points: the MCP library's request dispatch (one span for each JSON-RPC message, also inside a batch, on every transport), not the HTTP body. The private methods differ by library version, so CI runs a version matrix (section 8). Every patch is idempotent: a server that is wrapped twice gets one set of spans.
 
@@ -115,7 +125,7 @@ A host that recorded its own names before it adopted the SDK moves every reader 
 
 A server author can add attributes of their own business domain (tenant, customer, plan, caller role) to the data the SDK makes. The SDK does not know these names; the author gives them.
 
-Options (same names in both languages, `camelCase` in TypeScript):
+Options (same names in every language, `camelCase` in TypeScript and Java):
 
 - `attributes`: a static map, added to every span the SDK opens. For values that do not change per process (deployment, region).
 - `attributes_provider(request) -> map`: called once for each MCP message, before the server span starts, so that samplers see the values. `request` gives the MCP method, the tool or prompt name, `params` (without the intent value), `_meta`, the client info, the session id, and on HTTP transports the request headers. It must read the request it is given, not request-scoped context variables, when the server keeps a session: on a stateful session, whether the library runs a message in the task of its own HTTP request or in the task the first request started differs between library generations (the live tests record which does what), so a context variable that per-request middleware set can hold the first request's value there. On a stateless streamable HTTP server each message runs in the task of its own HTTP request, so a context variable that per-request middleware set is safe to read, and the natural source for a value the middleware derived. An exception or a slow provider must not fail the call: the SDK logs the exception once per minute, skips the attributes and continues. A value that is not a valid attribute type is dropped.
@@ -152,7 +162,7 @@ These are the rules. The test suite must prove each one.
 6. An invalid `traceparent` is ignored (fall back to (b), then (c)). An unsampled parent gives an unsampled span under a ParentBased sampler.
 7. Baggage from `_meta` is in the handler's context.
 8. stdio: use (a), else start a new root. There is no HTTP context to link.
-9. Cross-language: a TypeScript client with a Python server, and the other way round, give one trace id, with the client span as the parent.
+9. Cross-language: a TypeScript client with a Python server, and the other way round, give one trace id, with the client span as the parent. The same holds for every pair with Java.
 
 ## 6. Metrics
 
@@ -191,7 +201,7 @@ Names: see section 4a.
 ## 8. Testing
 
 - Unit: attribute mapping, error classification, intent schema injection and removal, feedback validation, redaction, limits.
-- Golden fixtures in `spec/fixtures/`, shared by both languages: each one is a JSON-RPC exchange and the spans and metric points that it must give. The fixtures run through the pure core of the SDK (parent choice, span, intent removal, feedback tools, listing rewrite, metrics, domain attributes), not through a live MCP library, so they stay true across library versions; the version matrix proves that each library hook feeds the core.
+- Golden fixtures in `spec/fixtures/`, shared by all languages: each one is a JSON-RPC exchange and the spans and metric points that it must give. The fixtures run through the pure core of the SDK (parent choice, span, intent removal, feedback tools, listing rewrite, metrics, domain attributes), not through a live MCP library, so they stay true across library versions; the version matrix proves that each library hook feeds the core.
 - Propagation suite: every rule in section 5, with an in-memory span exporter.
 - Library matrix: Python `mcp` (lowest supported 1.x, latest 1.x, 2.x) and standalone `fastmcp` (2.x and latest), on Python 3.10 to 3.13 (the lowest library on the lowest Python, the newest on the newest; the hooks touch library internals that the fixture suite does not reach). The lowest 1.x is 1.21.1: the lowest release that imports on current pydantic (older releases import a private pydantic helper that pydantic 2.12 removed); the hook points are the same from 1.10 on. The 2.x in-process client has two modes, the stream pair with the `initialize` handshake and the direct pair without framing; the live tests run both. TS `@modelcontextprotocol/sdk` (lowest supported 1.x and latest) and `@modelcontextprotocol/server`/`client` 2.x, as CJS and ESM, on Node 22 and 24 (the OpenTelemetry JS packages the SDK depends on need Node 22.15 or later, so Node 20 is out of the matrix). Transports: stdio, streamable HTTP stateless and stateful, with JSON and SSE replies.
 - Fault isolation: every SDK step inside a library hook is guarded; a fault skips the span, logs once per minute, and the message goes through unchanged. A test makes the core raise and checks that the tool call still answers.
@@ -234,8 +244,8 @@ Each phase ends with a PR that gets an independent review before the next phase 
 
 | | Datadog | Braintrust | PostHog | Oodle SDK |
 |---|---|---|---|---|
-| Server tracing | Py, Go, JS | TS, Py | TS, Py, Go, Ruby, Rust (events, not spans) | TS, Py |
-| Client tracing and `_meta` propagation | Py, JS | Py (TS manual) | no | TS, Py |
+| Server tracing | Py, Go, JS | TS, Py | TS, Py, Go, Ruby, Rust (events, not spans) | TS, Py, Java |
+| Client tracing and `_meta` propagation | Py, JS | Py (TS manual) | no | TS, Py, Java |
 | Vendor-neutral OTel export | no (ddtrace) | partial | no | yes, API only |
 | Intent | opt-in | manual pattern | on by default | on by default |
 | Feedback tools | no | manual pattern | `get_more_tools` | on by default |

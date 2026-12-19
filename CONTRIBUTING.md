@@ -60,9 +60,10 @@ cd typescript && npm ci && npm test && npm run lint && npm run typecheck
 
 ## Releases
 
-Maintainers publish releases by pushing a tag (`python-vX.Y.Z` or
-`typescript-vX.Y.Z`). PyPI uses trusted publishing and npm uses trusted
-publishing with provenance, both from GitHub Actions behind an environment
-approval; no registry token lives in the repository. The steps are in
+Maintainers publish releases by pushing a tag (`python-vX.Y.Z`,
+`typescript-vX.Y.Z` or `java-vX.Y.Z`). PyPI uses trusted publishing and npm
+uses trusted publishing with provenance; Maven Central gets a signed bundle
+with a token that only the publish job's environment holds. Every publish
+runs from GitHub Actions behind an environment approval. The steps are in
 [`docs/releasing.md`](docs/releasing.md). See `SECURITY.md` for the
 vulnerability process.
