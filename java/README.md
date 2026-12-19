@@ -23,10 +23,6 @@ is `@oodle-ai/sdk`.
   SSE, streamable HTTP and stateless HTTP) and the 2026-07-28 API
   (`io.modelcontextprotocol.modern`). Java 17 and later.
 
-> **Status:** the first release, 0.1.0, is in preparation for Maven
-> Central. Until it is there, install it from this repository with
-> `mvn install` (see *Develop*).
-
 ## Install
 
 ```xml
@@ -37,6 +33,9 @@ is `@oodle-ai/sdk`.
 </dependency>
 <!-- Next to the MCP SDK you have, and an OpenTelemetry SDK with an exporter. -->
 ```
+
+Gradle: `implementation("ai.oodle:oodle-sdk:0.1.0")`. The package is on
+[Maven Central](https://central.sonatype.com/artifact/ai.oodle/oodle-sdk).
 
 The only runtime dependency is `io.opentelemetry:opentelemetry-api` 1.32 or
 later. `mcp-core` and the servlet API are optional: the host brings them.
