@@ -57,7 +57,86 @@ own version; a line names the package it affects.
   response size by `gen_ai.tool.name` shows which tools fill an agent's
   context the most. All six names are proposed; the draft upstream proposal
   includes them. A fixture can assert a histogram's `sum`.
+- spec: the language-neutral MCP contract: `spec/mcp/attributes.md` (every
+  attribute with its source, `semconv` or `proposed`, and the domain
+  attribute options), `spec/mcp/intent.md`, `spec/mcp/feedback.schema.json`,
+  `spec/mcp/propagation.md`, the fixture format and the golden fixtures in
+  `spec/fixtures/`.
+- spec: `absent_metrics` in the fixture format names instruments that must
+  record no point after an exchange; `notification_opens_no_span` uses it.
+- spec: a bug report that names no tool and no actual problem (`actual`
+  empty, none-like or one word) gets the category `empty` (a model made to
+  call a tool files such a report) and is
+  accepted with an empty `actual` instead of refused and answered with a
+  message that says the report names no problem (the `empty_report_message`
+  option replaces the text); an agent cannot set `empty` itself, and a none-like tool name stays when the server registered
+  a tool by that name; the feedback span carries the reply as
+  `gen_ai.tool.call.result`; an `attributes_provider` on a stateless server
+  may read context variables.
+- python, typescript: the surface for a host that runs tools behind a
+  wrapper of its own: `record_feedback(tool_name, arguments)` records a
+  report the host's code received and gives the `tools/call` result,
+  `set_intent(value)` records an intent found inside nested arguments,
+  `ToolRun.set_error(type, description)` marks a helper span failed, and
+  the attribute names are public as `oodle_sdk.semconv` and the `semconv`
+  export of `@oodle-ai/sdk`; `recordFeedback` returns a `FeedbackResult`,
+  the `CallToolResult` shape a wrapper tool returns as it is.
+- spec: the draft upstream proposal `spec/upstream/semconv-proposal.md` for
+  `gen_ai.tool.call.intent` and the `gen_ai.feedback.*` group.
+- docs: the design record `docs/design/mcp.md`.
+- docs: the READMEs carry copy-paste quickstarts for both languages, the
+  zero-code setup, the configuration table with the domain attributes, the
+  attribute table with the proposed names marked, and the content-capture
+  note.
+- ci: the release workflows (`release-python.yml`, `release-typescript.yml`)
+  on tag push, with PyPI and npm trusted publishing behind an environment
+  approval, every action pinned to a commit and moved by Dependabot, and
+  `docs/releasing.md`.
+- e2e: the cross-language end-to-end test (`e2e/cross-language`): a client
+  in one language with a server in the other, over stdio and over streamable
+  HTTP, both instrumented, give one trace with the client span as the parent;
+  all four pairings run in CI on both transports.
+- python, typescript: an overhead benchmark per package
+  (`python/benchmarks/overhead.py`, `typescript/bench/overhead.mjs`).
 
+## typescript 0.1.0 - 2026-12-19
+
+### Changed
+
+- spec, python, typescript: **breaking for readers.** A `tools/call` reply
+  with `isError: true` gives `error.type` `_OTHER` on the request span and on
+  the duration metric, not `tool_error`, as the MCP conventions now ask.
+  Queries, dashboards and alerts that filter on `tool_error` must change.
+  The `TOOL_ERROR` constant stays and now holds `_OTHER`. The contract
+  follows the conventions at commit `398396e1`.
+- spec: `mcp.client.name` and `mcp.client.version` are marked proposed, not
+  semconv: the MCP conventions have no such attributes. The SDK records the
+  same names as before, and the draft upstream proposal now includes them.
+
+### Added
+
+- spec, python, typescript: every metric point carries
+  `service.instance.id` (`<pod or host>:<pid>`, the pod from the
+  resource's `k8s.pod.name` or the hostname) when the resource of the
+  MeterProvider has none. Replicas
+  of one service that exported the same resource wrote the same cumulative
+  series, so a backend read their counts as resets and showed wrong counts
+  and latency. A resource that names the process already gets no change.
+- spec, python, typescript: `mcp.client.name` on the server duration and
+  size metrics, so a dashboard splits calls, failures and latency by the
+  coding agent that called without reading spans. The value passes a
+  cardinality guard: the first 20 distinct names a process records keep
+  their value, and later names are `_OTHER`. The client metrics do not get
+  it, and neither metric gets `mcp.client.version`.
+- spec, python, typescript: the size histograms `mcp.server.request.size`,
+  `mcp.server.response.size`, `mcp.client.request.size` and
+  `mcp.client.response.size` (bytes of the compact UTF-8 JSON of each
+  JSON-RPC message, with the attributes of the duration metrics, recorded
+  also when content capture is off), and the span attributes
+  `mcp.request.size` and `mcp.response.size` with the same values. The
+  response size by `gen_ai.tool.name` shows which tools fill an agent's
+  context the most. All six names are proposed; the draft upstream proposal
+  includes them. A fixture can assert a histogram's `sum`.
 - spec: the language-neutral MCP contract: `spec/mcp/attributes.md` (every
   attribute with its source, `semconv` or `proposed`, and the domain
   attribute options), `spec/mcp/intent.md`, `spec/mcp/feedback.schema.json`,
