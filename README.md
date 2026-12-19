@@ -19,8 +19,8 @@ backend can receive it. A module for agent observability will follow.
 > **Status:** Python 0.1.1 is the current release. The API can still change
 > before 1.0; the [CHANGELOG](CHANGELOG.md) lists every change. The first
 > TypeScript release is in preparation: until it is on npm, build the package
-> from this repository (see the *Develop* section of its README). The same is
-true for the first Java release on Maven Central.
+> from this repository (see the *Develop* section of its README). The first
+Java release, 0.1.0, is also in preparation for Maven Central.
 
 ## Quickstart: Python
 

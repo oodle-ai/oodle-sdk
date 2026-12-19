@@ -13,7 +13,7 @@
   <properties>
     <maven.compiler.release>17</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-    <sdk.version>0.1.0-SNAPSHOT</sdk.version>
+    <sdk.version>0.1.0</sdk.version>
     <otel.version>1.69.1</otel.version>
     <mcp.version>2.2.1</mcp.version>
     <tomcat.version>11.0.30</tomcat.version>

@@ -146,6 +146,11 @@ agent observability comes later as a sibling module in the same packages.
   behind a wrapper tool. A new server hook implements `ServerHook`.
 - `Semconv.java` is the constants module; `SemconvTest` checks it against
   `spec/mcp/attributes.md`.
+- The `release` profile (sources, javadoc, `bc` signer, Central upload)
+  runs only in `release-java.yml`; `docs/releasing.md` has the setup. The
+  javadoc fails on a warning: check with `mvn -Prelease -DskipTests
+  -Dgpg.skip verify`. A version change also moves `sdk.version` in
+  `e2e/cross-language/java/pom.xml`.
 
 ## Cross-language e2e (`e2e/cross-language/`)
 

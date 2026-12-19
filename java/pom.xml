@@ -7,7 +7,7 @@
 
   <groupId>ai.oodle</groupId>
   <artifactId>oodle-sdk</artifactId>
-  <version>0.1.0-SNAPSHOT</version>
+  <version>0.1.0</version>
   <packaging>jar</packaging>
 
   <name>Oodle SDK</name>
@@ -20,6 +20,15 @@
       <url>https://www.apache.org/licenses/LICENSE-2.0</url>
     </license>
   </licenses>
+
+  <developers>
+    <developer>
+      <id>oodle-ai</id>
+      <name>Oodle</name>
+      <organization>Oodle</organization>
+      <organizationUrl>https://oodle.ai</organizationUrl>
+    </developer>
+  </developers>
 
   <scm>
     <url>https://github.com/oodle-ai/oodle-sdk</url>
@@ -167,4 +176,81 @@
       </resource>
     </resources>
   </build>
+
+  <profiles>
+    <!--
+      The Maven Central release: sources and javadoc jars, signatures, and the
+      upload to the Central Portal. Only .github/workflows/release-java.yml
+      runs it. The signer reads the key from MAVEN_GPG_KEY and its passphrase
+      from MAVEN_GPG_PASSPHRASE (no gpg binary, no keyring); settings.xml
+      gives the Central Portal token for the server id "central".
+    -->
+    <profile>
+      <id>release</id>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-source-plugin</artifactId>
+            <version>3.4.0</version>
+            <executions>
+              <execution>
+                <id>attach-sources</id>
+                <goals>
+                  <goal>jar-no-fork</goal>
+                </goals>
+              </execution>
+            </executions>
+          </plugin>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-javadoc-plugin</artifactId>
+            <version>3.12.0</version>
+            <configuration>
+              <!-- Not every public member has a comment yet; all other checks stay on. -->
+              <doclint>all,-missing</doclint>
+              <failOnWarnings>true</failOnWarnings>
+            </configuration>
+            <executions>
+              <execution>
+                <id>attach-javadocs</id>
+                <goals>
+                  <goal>jar</goal>
+                </goals>
+              </execution>
+            </executions>
+          </plugin>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-gpg-plugin</artifactId>
+            <version>3.2.8</version>
+            <configuration>
+              <signer>bc</signer>
+            </configuration>
+            <executions>
+              <execution>
+                <id>sign-artifacts</id>
+                <phase>verify</phase>
+                <goals>
+                  <goal>sign</goal>
+                </goals>
+              </execution>
+            </executions>
+          </plugin>
+          <plugin>
+            <groupId>org.sonatype.central</groupId>
+            <artifactId>central-publishing-maven-plugin</artifactId>
+            <version>0.12.0</version>
+            <extensions>true</extensions>
+            <configuration>
+              <publishingServerId>central</publishingServerId>
+              <!-- The approval gate is the GitHub environment; after it, publish and wait. -->
+              <autoPublish>true</autoPublish>
+              <waitUntil>published</waitUntil>
+            </configuration>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+  </profiles>
 </project>

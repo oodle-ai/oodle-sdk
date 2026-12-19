@@ -1,0 +1,88 @@
+name: release java
+
+# Publishes `ai.oodle:oodle-sdk` to Maven Central when a tag `java-vX.Y.Z` is
+# pushed. Maven Central has no trusted publishing: the publish job uses a
+# Central Portal user token and a GPG signing key. Both are secrets of the
+# `maven-central` environment only, so no other job or workflow can read
+# them, and the environment holds the approval gate.
+#
+# Every action is pinned to a commit: this workflow holds the credentials the
+# registry trusts, and a moving tag would let an upstream change run inside
+# it. Dependabot moves the pins through reviewed pull requests.
+
+on:
+  push:
+    tags: ["java-v*"]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: java
+
+jobs:
+  build:
+    name: Build and check the package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The job never pushes; the token must not stay in .git/config
+          # while the tests run.
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      # The tag names the version; the package must agree, or a wrong tag
+      # publishes the wrong version.
+      - name: Check that the tag matches the package version
+        run: |
+          tag="${GITHUB_REF_NAME#java-v}"
+          version="$(mvn -B -q -ntp help:evaluate -Dexpression=project.version -DforceStdout)"
+          test "$tag" = "$version" || { echo "tag $tag != pom.xml version $version"; exit 1; }
+      - run: mvn -B -ntp spotless:check
+      - run: mvn -B -ntp verify
+      # The release profile without the signature: the sources and javadoc
+      # jars build, and the javadoc has no warning.
+      - run: mvn -B -ntp -Prelease -DskipTests -Dgpg.skip verify
+      # The jar must carry the license files.
+      - run: |
+          jar tf "target/oodle-sdk-${GITHUB_REF_NAME#java-v}.jar" > files.txt
+          for needed in META-INF/LICENSE META-INF/NOTICE; do
+            grep -qx "$needed" files.txt || { echo "$needed missing from the jar"; exit 1; }
+          done
+          echo ok
+
+  publish:
+    name: Publish to Maven Central
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: maven-central
+      url: https://central.sonatype.com/artifact/ai.oodle/oodle-sdk
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+          # No cache: the publishing job builds from a clean repository.
+          # settings.xml gets the server "central"; the values come from the
+          # environment variables named here.
+          server-id: central
+          server-username: MAVEN_CENTRAL_USERNAME
+          server-password: MAVEN_CENTRAL_PASSWORD
+      # Signs with the key in MAVEN_GPG_KEY (the Bouncy Castle signer of
+      # maven-gpg-plugin; no keyring on the runner), uploads the bundle, and
+      # waits until Central has published it.
+      - run: mvn -B -ntp -Prelease -DskipTests deploy
+        env:
+          MAVEN_CENTRAL_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          MAVEN_CENTRAL_PASSWORD: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+          MAVEN_GPG_KEY: ${{ secrets.MAVEN_GPG_KEY }}
+          MAVEN_GPG_PASSPHRASE: ${{ secrets.MAVEN_GPG_PASSPHRASE }}

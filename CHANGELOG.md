@@ -31,7 +31,8 @@ own version; a line names the package it affects.
   APIs (2025-11-25 and 2026-07-28) and on stdio, SSE, streamable HTTP and
   stateless HTTP. `OodleMcp.instrument` and `OodleMcp.instrumentClient` wrap
   the object the library hands messages to; the core passes every golden
-  fixture. Not on Maven Central yet.
+  fixture. `release-java.yml` publishes it to Maven Central from a
+  `java-vX.Y.Z` tag, signed, behind an environment approval.
 - e2e: the cross-language test runs all nine pairings of Python,
   TypeScript and Java, over stdio and over streamable HTTP.
 - spec, python, typescript: every metric point carries
