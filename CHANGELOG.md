@@ -26,15 +26,6 @@ own version; a line names the package it affects.
 
 ### Added
 
-- java: a Java package, `ai.oodle:oodle-sdk` (`ai.oodle.sdk.mcp`), for
-  servers and clients of the MCP Java SDK 2.2 and later, on both of its
-  APIs (2025-11-25 and 2026-07-28) and on stdio, SSE, streamable HTTP and
-  stateless HTTP. `OodleMcp.instrument` and `OodleMcp.instrumentClient` wrap
-  the object the library hands messages to; the core passes every golden
-  fixture. `release-java.yml` publishes it to Maven Central from a
-  `java-vX.Y.Z` tag, signed, behind an environment approval.
-- e2e: the cross-language test runs all nine pairings of Python,
-  TypeScript and Java, over stdio and over streamable HTTP.
 - spec, python, typescript: every metric point carries
   `service.instance.id` (`<pod or host>:<pid>`, the pod from the
   resource's `k8s.pod.name` or the hostname) when the resource of the
@@ -98,6 +89,26 @@ own version; a line names the package it affects.
   all four pairings run in CI on both transports.
 - python, typescript: an overhead benchmark per package
   (`python/benchmarks/overhead.py`, `typescript/bench/overhead.mjs`).
+
+## java 0.1.0 - 2026-12-19
+
+The first Java release, on Maven Central as `ai.oodle:oodle-sdk`. It
+records the same spans, metrics, intent and feedback as Python 0.2.0 and
+TypeScript 0.1.0, by the contract in `spec/` (`error.type` `_OTHER` for
+`isError: true`, the size histograms, `mcp.client.name` on the server
+metrics, `service.instance.id` on every metric point).
+
+### Added
+
+- java: a Java package, `ai.oodle:oodle-sdk` (`ai.oodle.sdk.mcp`), for
+  servers and clients of the MCP Java SDK 2.2 and later, on both of its
+  APIs (2025-11-25 and 2026-07-28) and on stdio, SSE, streamable HTTP and
+  stateless HTTP. `OodleMcp.instrument` and `OodleMcp.instrumentClient` wrap
+  the object the library hands messages to; the core passes every golden
+  fixture. `release-java.yml` publishes it to Maven Central from a
+  `java-vX.Y.Z` tag, signed, behind an environment approval.
+- e2e: the cross-language test runs all nine pairings of Python,
+  TypeScript and Java, over stdio and over streamable HTTP.
 
 ## typescript 0.1.0 - 2026-12-19
 
