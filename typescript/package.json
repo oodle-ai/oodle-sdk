@@ -1,6 +1,6 @@
 {
   "name": "@oodle-ai/sdk",
-  "version": "0.1.0-alpha.0",
+  "version": "0.1.0",
   "description": "OpenTelemetry instrumentation for MCP servers and clients, with agent intent and agent feedback",
   "license": "Apache-2.0",
   "homepage": "https://github.com/oodle-ai/oodle-sdk",
