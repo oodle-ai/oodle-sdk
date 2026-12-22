@@ -323,28 +323,31 @@ final class Instruments
      * null when the set is not known yet (a client before its first listing);
      * then every value passes.
      *
-     * @param array<string, true>|null $known
+     * A predicate answers for a set that is too large or too lazy to list.
+     *
+     * @param array<string, true>|(\Closure(string): bool)|null $known
      */
-    public static function guard(?string $value, ?array $known): ?string
+    public static function guard(?string $value, array|\Closure|null $known): ?string
     {
         if (null === $value || null === $known) {
             return $value;
         }
+        $hit = $known instanceof \Closure ? $known($value) : isset($known[$value]);
 
-        return isset($known[$value]) ? $value : Semconv::OTHER;
+        return $hit ? $value : Semconv::OTHER;
     }
 
     /**
      * The duration-metric attributes of one message.
      *
-     * @param array<string, mixed>     $spanAttributes
-     * @param array<string, true>|null $knownTools
-     * @param array<string, true>|null $knownPrompts
-     * @param array<string, mixed>     $domain
+     * @param array<string, mixed>                              $spanAttributes
+     * @param array<string, true>|(\Closure(string): bool)|null $knownTools
+     * @param array<string, true>|(\Closure(string): bool)|null $knownPrompts
+     * @param array<string, mixed>                              $domain
      *
      * @return array<string, mixed>
      */
-    public static function metricAttributes(array $spanAttributes, ?array $knownTools, ?array $knownPrompts, array $domain): array
+    public static function metricAttributes(array $spanAttributes, array|\Closure|null $knownTools, array|\Closure|null $knownPrompts, array $domain): array
     {
         self::$knownMethods ??= array_fill_keys(Semconv::KNOWN_METHODS, true);
         $out = [];

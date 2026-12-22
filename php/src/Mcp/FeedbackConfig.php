@@ -27,15 +27,15 @@ final class FeedbackConfig
     public readonly ?\Closure $shouldHint;
 
     /**
-     * @param bool|null                                   $enabled                   on by default
-     * @param string|null                                 $reportBug                 the name of the bug tool; null turns the tool off
-     * @param string|null                                 $requestFeature            the name of the feature tool; null turns the tool off
-     * @param string|null                                 $team                      who gets the reports, for the tool descriptions and the reply
-     * @param string|null                                 $emptyReportMessage        the reply to a bug report with the category `empty`; `{tool}` takes the report_bug name and `{team}` the team
-     * @param bool|null                                   $bugHint                   add a line that names the bug tool to each failed tool result; on by default
-     * @param bool|null                                   $logReports                write each report to the `oodle_sdk.mcp.feedback` logger; on by default
-     * @param (callable(FeedbackReport): void)|null       $onFeedback                called once for each accepted report
-     * @param (callable(array<string, mixed>): bool)|null $shouldHint                add the bug hint to a tools/call result that is not `isError`
+     * @param bool|null                                   $enabled            on by default
+     * @param string|null                                 $reportBug          the name of the bug tool; null turns the tool off
+     * @param string|null                                 $requestFeature     the name of the feature tool; null turns the tool off
+     * @param string|null                                 $team               who gets the reports, for the tool descriptions and the reply
+     * @param string|null                                 $emptyReportMessage the reply to a bug report with the category `empty`; `{tool}` takes the report_bug name and `{team}` the team
+     * @param bool|null                                   $bugHint            add a line that names the bug tool to each failed tool result; on by default
+     * @param bool|null                                   $logReports         write each report to the `oodle_sdk.mcp.feedback` logger; on by default
+     * @param (callable(FeedbackReport): void)|null       $onFeedback         called once for each accepted report
+     * @param (callable(array<string, mixed>): bool)|null $shouldHint         add the bug hint to a tools/call result that is not `isError`
      */
     public function __construct(
         public readonly ?bool $enabled = null,

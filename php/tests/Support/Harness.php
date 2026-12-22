@@ -131,7 +131,7 @@ final class Harness
                 throw new MismatchError($path.': expected an object, got '.self::show($actual));
             }
             foreach ($want as $key => $value) {
-                if ($value instanceof \stdClass && [ '$absent' => true] === Json::entries($value)) {
+                if ($value instanceof \stdClass && ['$absent' => true] === Json::entries($value)) {
                     if (\array_key_exists($key, $got)) {
                         throw new MismatchError($path.'.'.$key.': must be absent, got '.self::show($got[$key]));
                     }

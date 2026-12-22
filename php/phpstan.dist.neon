@@ -1,6 +1,5 @@
+# The package code: the strictest level.
 parameters:
     level: max
     paths:
         - src
-        - tests
-    treatPhpDocTypesAsCertain: false

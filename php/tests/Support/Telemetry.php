@@ -15,9 +15,6 @@ use OpenTelemetry\Context\Propagation\TextMapPropagatorInterface;
 use OpenTelemetry\SDK\Common\Attribute\Attributes;
 use OpenTelemetry\SDK\Common\Future\CancellationInterface;
 use OpenTelemetry\SDK\Metrics\Data\Histogram;
-use OpenTelemetry\SDK\Metrics\Data\HistogramDataPoint;
-use OpenTelemetry\SDK\Metrics\Data\Metric;
-use OpenTelemetry\SDK\Metrics\Data\NumberDataPoint;
 use OpenTelemetry\SDK\Metrics\Data\Sum;
 use OpenTelemetry\SDK\Metrics\MeterProvider;
 use OpenTelemetry\SDK\Metrics\MetricExporter\InMemoryExporter as InMemoryMetricExporter;
@@ -43,7 +40,7 @@ final class Telemetry
 {
     public readonly InMemoryExporter $spans;
     public readonly TracerProvider $tracerProvider;
-    public readonly MeterProvider $meterProvider;
+    public readonly \OpenTelemetry\SDK\Metrics\MeterProviderInterface $meterProvider;
     public readonly TextMapPropagatorInterface $propagator;
     private readonly InMemoryMetricExporter $metricExporter;
     private readonly ExportingReader $reader;
@@ -134,25 +131,33 @@ final class Telemetry
         $this->reader->collect();
         $out = [];
         foreach ($this->metricExporter->collect(true) as $metric) {
-            if (!$metric instanceof Metric) {
-                continue;
-            }
             $points = [];
             $data = $metric->data;
             if ($data instanceof Histogram) {
                 foreach ($data->dataPoints as $point) {
-                    if ($point instanceof HistogramDataPoint) {
-                        $points[] = ['attributes' => $point->attributes->toArray(), 'value' => (float) $point->count, 'sum' => (float) $point->sum];
-                    }
+                    $points[] = ['attributes' => self::attributes($point->attributes->toArray()), 'value' => (float) $point->count, 'sum' => (float) $point->sum];
                 }
             } elseif ($data instanceof Sum) {
                 foreach ($data->dataPoints as $point) {
-                    if ($point instanceof NumberDataPoint) {
-                        $points[] = ['attributes' => $point->attributes->toArray(), 'value' => (float) $point->value, 'sum' => null];
-                    }
+                    $points[] = ['attributes' => self::attributes($point->attributes->toArray()), 'value' => (float) $point->value, 'sum' => null];
                 }
             }
             $out[$metric->name] = [...($out[$metric->name] ?? []), ...$points];
+        }
+
+        return $out;
+    }
+
+    /**
+     * @param array<array-key, mixed> $values
+     *
+     * @return array<string, mixed>
+     */
+    private static function attributes(array $values): array
+    {
+        $out = [];
+        foreach ($values as $key => $value) {
+            $out[(string) $key] = $value;
         }
 
         return $out;

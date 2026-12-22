@@ -32,3 +32,5 @@ php/vendor/
 php/composer.lock
 php/.phpunit.cache/
 php/.php-cs-fixer.cache
+e2e/cross-language/php/vendor/
+e2e/cross-language/php/composer.lock

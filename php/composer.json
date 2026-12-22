@@ -24,10 +24,12 @@
     "require-dev": {
         "mcp/sdk": "^0.10",
         "nyholm/psr7": "^1.8",
+        "nyholm/psr7-server": "^1.1",
         "open-telemetry/sdk": "^1.0",
         "php-cs-fixer/shim": "^3.64",
         "phpstan/phpstan": "^2.1",
-        "phpunit/phpunit": "^11.5"
+        "phpunit/phpunit": "^11.5",
+        "symfony/http-client": "^7.0"
     },
     "suggest": {
         "mcp/sdk": "The MCP PHP SDK that the hooks in Oodle\\Sdk\\Mcp\\OodleMcp attach to (0.10 or later)."

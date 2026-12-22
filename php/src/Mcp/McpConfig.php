@@ -38,18 +38,18 @@ final class McpConfig
     public readonly ?\Closure $attributesProvider;
 
     /**
-     * @param bool|null                                $captureContent      record tool arguments, results, prompt arguments and resource contents; on by default
-     * @param int|null                                 $maxContentChars     the limit of each content attribute, in Unicode code points; default 4000
-     * @param list<string>                             $redactKeys          more credential-like keys to redact
-     * @param list<string>                             $keepKeys            keys the credential rule must keep, such as pagination tokens
-     * @param bool|null                                $traceNotifications  give notifications a span; off by default, to keep traces small
-     * @param bool|null                                $augmentInstructions append the intent and feedback text to the server instructions; on by default
-     * @param bool|IntentConfig|null                   $intent              the intent argument: a bool turns it on or off
-     * @param bool|FeedbackConfig|null                 $feedback            the feedback tools: a bool turns them on or off
-     * @param array<string, mixed>                     $attributes          static domain attributes, added to every span the SDK opens
+     * @param bool|null                               $captureContent      record tool arguments, results, prompt arguments and resource contents; on by default
+     * @param int|null                                $maxContentChars     the limit of each content attribute, in Unicode code points; default 4000
+     * @param list<string>                            $redactKeys          more credential-like keys to redact
+     * @param list<string>                            $keepKeys            keys the credential rule must keep, such as pagination tokens
+     * @param bool|null                               $traceNotifications  give notifications a span; off by default, to keep traces small
+     * @param bool|null                               $augmentInstructions append the intent and feedback text to the server instructions; on by default
+     * @param bool|IntentConfig|null                  $intent              the intent argument: a bool turns it on or off
+     * @param bool|FeedbackConfig|null                $feedback            the feedback tools: a bool turns them on or off
+     * @param array<string, mixed>                    $attributes          static domain attributes, added to every span the SDK opens
      * @param (callable(ProviderRequest): mixed)|null $attributesProvider  domain attributes for each message: returns a map of attribute values; it runs before the span starts, so it must be fast. Null, an exception or a value that is not an attribute type leaves the attributes out; the call still runs.
-     * @param list<string>                             $baggageAttributes   baggage keys to copy onto each span
-     * @param list<string>                             $metricAttributes    domain keys that also go on the metrics; each value is a new series
+     * @param list<string>                            $baggageAttributes   baggage keys to copy onto each span
+     * @param list<string>                            $metricAttributes    domain keys that also go on the metrics; each value is a new series
      */
     public function __construct(
         public readonly ?bool $captureContent = null,

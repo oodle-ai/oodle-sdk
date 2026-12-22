@@ -1,0 +1,6 @@
+# The tests read decoded JSON, which is mixed all the way down; level 6 still
+# checks every type the tests declare.
+parameters:
+    level: 6
+    paths:
+        - tests

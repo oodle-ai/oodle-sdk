@@ -226,7 +226,7 @@ final class ServerCore extends CoreBase
                     : null,
                 $current,
             );
-        $built = $this->feedback->build($toolName, $args, $reportClient, $traceId, $reportDomain, $this->registry->knownTools());
+        $built = $this->feedback->build($toolName, $args, $reportClient, $traceId, $reportDomain, $this->registry->toolGuard());
         if (\is_string($built)) {
             return Feedback::textResult($built, true);
         }
@@ -283,15 +283,22 @@ final class ServerCore extends CoreBase
     }
 
     /**
-     * @return array<string, true>|null
+     * The tool guard with the feedback tools in it: they are tools of the
+     * server too, though the server's own registry does not list them.
+     *
+     * @return array<string, true>|(\Closure(string): bool)|null
      */
-    private function knownToolsWithFeedback(): ?array
+    private function knownToolsWithFeedback(): array|\Closure|null
     {
-        $known = $this->registry->knownTools();
+        $known = $this->registry->toolGuard();
         if (null === $known) {
             return null;
         }
-        foreach ($this->feedback->toolNames() as $name) {
+        $feedback = $this->feedback;
+        if ($known instanceof \Closure) {
+            return static fn (string $name): bool => $feedback->isFeedbackTool($name) || $known($name);
+        }
+        foreach ($feedback->toolNames() as $name) {
             $known[$name] = true;
         }
 
@@ -362,7 +369,7 @@ final class ServerCore extends CoreBase
         $attrs = Instruments::metricAttributes(
             $op->facts->attributes,
             $this->knownToolsWithFeedback(),
-            $this->registry->knownPrompts(),
+            $this->registry->promptGuard(),
             $this->domain->forMetrics($op->facts->domain),
         );
         unset($attrs[Semconv::SERVER_ADDRESS], $attrs[Semconv::SERVER_PORT]);

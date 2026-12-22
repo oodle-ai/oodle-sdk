@@ -73,7 +73,12 @@ final class ClientCore extends CoreBase
                 $attrs[$key] = $value;
             }
             self::requestIdAttr($message, $attrs);
-            $version = Semconv::METHOD_INITIALIZE === $method ? Json::get($params, 'protocolVersion') : $session->protocolVersion;
+            // The order of spec section 8: a 2026-07-28 request names its
+            // version in _meta, an older client names it in initialize.
+            $version = Json::get($meta, Semconv::META_PROTOCOL_VERSION);
+            if (!\is_string($version)) {
+                $version = Semconv::METHOD_INITIALIZE === $method ? Json::get($params, 'protocolVersion') : $session->protocolVersion;
+            }
             if (\is_string($version)) {
                 $attrs[Semconv::MCP_PROTOCOL_VERSION] = $version;
             }

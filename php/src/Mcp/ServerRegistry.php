@@ -9,11 +9,13 @@ namespace Oodle\Sdk\Mcp;
 /**
  * What the server has registered. It feeds the cardinality guard.
  *
- * The tool and prompt names are read at call time, so a server that registers
- * tools after start is read correctly. When they are not given (a server
- * whose list cannot be read at call time), the registry learns the names from
- * the server's own listings, as the client side does: before the first
- * listing every name passes the guard.
+ * The registry answers at call time, so a server that registers tools after
+ * start is read correctly. It knows the names in one of three ways: a list
+ * of the names (`tools`, `prompts`), a check for one name (`hasTool`,
+ * `hasPrompt`) for a server that cannot list its names cheaply, or neither.
+ * With neither, the registry learns the names from the server's own
+ * listings, as the client side does: before the first listing every name
+ * passes the guard.
  */
 final class ServerRegistry
 {
@@ -23,6 +25,12 @@ final class ServerRegistry
     /** @var (\Closure(): iterable<string>)|null */
     private readonly ?\Closure $prompts;
 
+    /** @var (\Closure(string): bool)|null */
+    private ?\Closure $hasTool;
+
+    /** @var (\Closure(string): bool)|null */
+    private ?\Closure $hasPrompt;
+
     /** @var array<string, true>|null */
     private ?array $learnedTools = null;
 
@@ -30,27 +38,47 @@ final class ServerRegistry
     private ?array $learnedPrompts = null;
 
     /**
-     * @param (callable(): iterable<string>)|null $tools        the registered tool names, read at call time; null to learn them
-     * @param (callable(): iterable<string>)|null $prompts      the registered prompt names, read at call time; null to learn them
+     * @param (callable(): iterable<string>)|null $tools        the registered tool names, read at call time
+     * @param (callable(): iterable<string>)|null $prompts      the registered prompt names, read at call time
      * @param string|null                         $instructions the server instructions, or null
+     * @param (callable(string): bool)|null       $hasTool      whether the server has a tool of this name
+     * @param (callable(string): bool)|null       $hasPrompt    whether the server has a prompt of this name
      */
     public function __construct(
         ?callable $tools = null,
         ?callable $prompts = null,
         public readonly ?string $instructions = null,
+        ?callable $hasTool = null,
+        ?callable $hasPrompt = null,
     ) {
         $this->tools = null === $tools ? null : $tools(...);
         $this->prompts = null === $prompts ? null : $prompts(...);
+        $this->hasTool = null === $hasTool ? null : $hasTool(...);
+        $this->hasPrompt = null === $hasPrompt ? null : $hasPrompt(...);
     }
 
     /**
-     * The tool names, or null when they are not known yet.
+     * Give the checks after the registry was built: a library hook learns the
+     * server's own registry only when the server loads it.
+     *
+     * @param callable(string): bool $hasTool
+     * @param callable(string): bool $hasPrompt
+     */
+    public function useChecks(callable $hasTool, callable $hasPrompt): void
+    {
+        $this->hasTool = $hasTool(...);
+        $this->hasPrompt = $hasPrompt(...);
+    }
+
+    /**
+     * The tool names, or null when they are not known yet. Null also when
+     * only a check for one name is known.
      *
      * @return array<string, true>|null
      */
     public function knownTools(): ?array
     {
-        return null === $this->tools ? $this->learnedTools : self::namesOf($this->tools);
+        return null !== $this->tools ? self::namesOf($this->tools) : (null === $this->hasTool ? $this->learnedTools : null);
     }
 
     /**
@@ -60,7 +88,38 @@ final class ServerRegistry
      */
     public function knownPrompts(): ?array
     {
-        return null === $this->prompts ? $this->learnedPrompts : self::namesOf($this->prompts);
+        return null !== $this->prompts ? self::namesOf($this->prompts) : (null === $this->hasPrompt ? $this->learnedPrompts : null);
+    }
+
+    /**
+     * What the guard reads for tool names: a set, a check, or null when every
+     * name passes.
+     *
+     * @return array<string, true>|(\Closure(string): bool)|null
+     *
+     * @internal
+     */
+    public function toolGuard(): array|\Closure|null
+    {
+        if (null === $this->tools && null !== $this->hasTool) {
+            return $this->hasTool;
+        }
+
+        return $this->knownTools();
+    }
+
+    /**
+     * @return array<string, true>|(\Closure(string): bool)|null
+     *
+     * @internal
+     */
+    public function promptGuard(): array|\Closure|null
+    {
+        if (null === $this->prompts && null !== $this->hasPrompt) {
+            return $this->hasPrompt;
+        }
+
+        return $this->knownPrompts();
     }
 
     /**

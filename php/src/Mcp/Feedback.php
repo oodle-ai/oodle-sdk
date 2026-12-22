@@ -276,8 +276,8 @@ final class Feedback
      * Turn the arguments of a feedback call into a report, or refuse it: a
      * string is the refusal text.
      *
-     * @param array<string, mixed>     $domain
-     * @param array<string, true>|null $knownTools
+     * @param array<string, mixed>                              $domain
+     * @param array<string, true>|(\Closure(string): bool)|null $knownTools
      *
      * @internal
      */
@@ -287,7 +287,7 @@ final class Feedback
         ?string $client,
         string $traceId,
         array $domain,
-        ?array $knownTools,
+        array|\Closure|null $knownTools,
     ): FeedbackReport|string {
         $isBug = $tool === $this->reportBug();
         $required = $isBug ? self::BUG_REQUIRED : self::FEATURE_REQUIRED;
@@ -295,7 +295,8 @@ final class Feedback
         // tool name it, or any other none-like text, would mislead a
         // dashboard, unless the server did register a tool by that name.
         $toolText = self::trim(self::textOf(Json::get($args, 'tool_name')));
-        $noTool = self::noneLike($toolText) && !(null !== $knownTools && isset($knownTools[$toolText]));
+        $registered = $knownTools instanceof \Closure ? $knownTools($toolText) : isset($knownTools[$toolText]);
+        $noTool = self::noneLike($toolText) && !(null !== $knownTools && $registered);
         // A bug report that says "no tool" and names no actual problem is the
         // shape a model that is made to call a tool files. It is kept as a
         // report with the category `empty`, not refused: an `actual` that is
@@ -323,11 +324,7 @@ final class Feedback
             $category = self::oneOf(Json::has($args, 'kind') ? Json::get($args, 'kind') : 'other', self::FEATURE_KINDS, self::DEFAULT_CATEGORY);
             $fields = self::FEATURE_FIELDS;
         }
-        /** @var array<string, string> $values */
-        $values = [];
-        foreach ($fields as $key) {
-            $values[$key] = self::textOf(Json::get($args, $key));
-        }
+        $values = self::fieldValues($fields, $args);
         if ($noTool && \array_key_exists('tool_name', $values)) {
             $values['tool_name'] = '';
         }
@@ -354,6 +351,23 @@ final class Feedback
             traceId: $traceId,
             attributes: $domain,
         );
+    }
+
+    /**
+     * The text of each field of the report.
+     *
+     * @param list<string> $fields
+     *
+     * @return array<string, string>
+     */
+    private static function fieldValues(array $fields, \stdClass $args): array
+    {
+        $values = [];
+        foreach ($fields as $key) {
+            $values[$key] = self::textOf(Json::get($args, $key));
+        }
+
+        return $values;
     }
 
     /** The failed call's arguments are content; redact them like any other. */
