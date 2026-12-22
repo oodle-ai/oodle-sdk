@@ -26,3 +26,9 @@ e2e/cross-language/java/target/
 
 # Java
 java/target/
+
+# PHP
+php/vendor/
+php/composer.lock
+php/.phpunit.cache/
+php/.php-cs-fixer.cache
