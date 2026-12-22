@@ -26,6 +26,16 @@ own version; a line names the package it affects.
 
 ### Added
 
+- php: a PHP package, `oodle-ai/sdk` (`Oodle\Sdk\Mcp`), for servers and
+  clients of the MCP PHP SDK (`mcp/sdk`) 0.10 and later, on stdio and
+  streamable HTTP and on both the 2025-11-25 and the 2026-07-28 protocol.
+  `OodleMcp::instrument($builder)` attaches to the server builder and
+  `OodleMcp::instrumentClient($transport)` wraps a client transport. The
+  only runtime dependency is `open-telemetry/api`. It passes every golden
+  fixture. Not yet published.
+- e2e: PHP joins the cross-language test as client and as server: sixteen
+  pairings over stdio and over streamable HTTP.
+
 - spec, python, typescript: every metric point carries
   `service.instance.id` (`<pod or host>:<pid>`, the pod from the
   resource's `k8s.pod.name` or the hostname) when the resource of the

@@ -152,6 +152,39 @@ agent observability comes later as a sibling module in the same packages.
   -Dgpg.skip verify`. A version change also moves `sdk.version` in
   `e2e/cross-language/java/pom.xml`.
 
+## PHP package (`php/`)
+
+- PHP 8.2 or later and Composer: `composer update`, then
+  `vendor/bin/phpunit` (fixtures, unit and live tests),
+  `vendor/bin/php-cs-fixer fix --dry-run`, `vendor/bin/phpstan analyse
+  --memory-limit=1G` (level max on `src`) and the same with `-c
+  phpstan.tests.neon` (level 6 on `tests`: decoded JSON is `mixed`). All
+  must be clean. No lock file is committed: a library resolves against the
+  host's versions. CI runs PHP 8.2 with `--prefer-lowest` (the floors) and
+  8.3 and 8.4 with the newest releases.
+- The only runtime dependency is `open-telemetry/api`; `mcp/sdk` is in
+  `suggest` and `require-dev`, and `conflict` refuses releases before 0.10.
+  Never add another. `open-telemetry/sem-conv` ^1.27 in `require-dev` keeps
+  the lowest `open-telemetry/sdk` (1.1) loadable: older `sem-conv` releases
+  lack a constant that SDK reads.
+- `Oodle\Sdk\Mcp` holds the core (no MCP import); `Oodle\Sdk\Mcp\Hooks`
+  and `OodleMcp` hold the code that uses `mcp/sdk`. JSON values are
+  `json_decode` objects (`\stdClass`), never arrays, so `{}` and `[]` stay
+  apart in the wire form; read them through `Oodle\Sdk\Core\Json`.
+- The server hook uses the builder's extension points (event dispatcher,
+  fiber context, request handler, loader); it reads the host's dispatcher
+  and fiber context from private builder properties by reflection. A new
+  `mcp/sdk` release needs the live tests before the floor moves.
+- OpenTelemetry PHP keeps the context per fiber and warns when a fiber has
+  none. The MCP library runs each handler in a fiber, so read the current
+  context through `Ctx::current()`: a host error handler (or PHPUnit) can
+  turn that warning into a failure.
+- Every SDK step inside a hook goes through `Hooks\Faults`: a fault of the
+  SDK must never fail a call.
+- `Semconv.php` is the constants module; `SemconvTest` checks it against
+  `spec/mcp/attributes.md`. `OODLE_SDK_SPEC_DIR` points the tests at the
+  spec when the package is outside the repository.
+
 ## Cross-language e2e (`e2e/cross-language/`)
 
 - `run.py` is stdlib only and builds its own `.venv` with `uv` on the first
@@ -163,8 +196,13 @@ agent observability comes later as a sibling module in the same packages.
   `@opentelemetry/api` load (one per `node_modules`); they share one global
   registry, so the providers and the propagator still meet.
 - Every side writes the same span record (`spans_sink.py`,
-  `spans_sink.mjs`, `java/src/main/java/e2e/SpansSink.java`); change all
-  three when the record changes.
+  `spans_sink.mjs`, `java/src/main/java/e2e/SpansSink.java`,
+  `php/spans_sink.php`); change all four when the record changes.
+- The PHP side links `../../../php` through a Composer path repository and
+  installs on the first PHP pairing. Its HTTP server runs under `php -S`: a
+  new process per request, so the sessions live in a `FileSessionStore`
+  keyed by `E2E_SESSION_KEY`, and the spans of each request append to the
+  one file.
 - The Java side builds once into `java/target` (the package goes to the
   local Maven repository first). Delete that folder after a change to the
   package, or `run.py` uses the old build. Its pom imports the

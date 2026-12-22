@@ -355,10 +355,11 @@ A content attribute is a **JSON string**. The conventions ask for an
 attribute APIs in Python and JavaScript accept primitive values and
 homogeneous arrays only, and a JSON string is the form that the Oodle UI reads
 today. When both SDKs accept complex attribute values, the string form goes
-and the deviation ends. Both languages serialize compactly, with no whitespace
-between tokens and with non-ASCII characters kept as they are
-(`json.dumps(v, separators=(",", ":"), ensure_ascii=False)` and
-`JSON.stringify(v)`). Numbers follow each language's JSON serializer
+and the deviation ends. Every language serializes compactly, with no
+whitespace between tokens and with non-ASCII characters kept as they are
+(`json.dumps(v, separators=(",", ":"), ensure_ascii=False)`,
+`JSON.stringify(v)`, and in PHP `json_encode` with unescaped slashes,
+Unicode and line terminators). Numbers follow each language's JSON serializer
 (Python writes `1.0`, JavaScript writes `1`; `NaN` is `NaN` in Python and
 `null` in JavaScript), so a fixture that compares an exact string uses ASCII
 text and integers only.
@@ -452,7 +453,7 @@ no other:
 
 ### Options
 
-Same names in both languages (`camelCase` in TypeScript).
+Same names in every language (`camelCase` in TypeScript, Java and PHP).
 
 | Option | Default | Meaning |
 | --- | --- | --- |

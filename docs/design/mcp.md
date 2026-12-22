@@ -6,7 +6,7 @@ This file is the design record. The contract that implements it is in [`spec/`](
 
 ## 1. Goal
 
-Give MCP server authors one open-source SDK (TypeScript, Python and Java) that:
+Give MCP server authors one open-source SDK (TypeScript, Python, Java and PHP) that:
 
 1. Attaches to an MCP server with one call, or with no code change under OpenTelemetry auto-instrumentation.
 2. Sends traces and metrics through the OpenTelemetry API only, so any OTLP backend gets the data (Oodle first).
@@ -37,6 +37,7 @@ oodle-sdk/
   typescript/               npm: @oodle-ai/sdk  (subpath exports)
     src/core/  src/mcp/  src/otlp/
   java/                     Maven: ai.oodle:oodle-sdk  package: ai.oodle.sdk.mcp
+  php/                      Composer: oodle-ai/sdk  namespace: Oodle\Sdk\Mcp
   examples/                 py-fastmcp, py-lowlevel, ts-v1, ts-v2, cross-language
   .github/workflows/        lint, type check, test matrix, release
 ```
@@ -62,6 +63,15 @@ Where the Java SDK is hooked (from reading the library at 2.2.1):
 - The 2026-07-28 API (`io.modelcontextprotocol.modern`): a decorator of `McpRequestManager`, the object every modern transport calls.
 - Clients of both APIs: a wrapper of the client transport (`sendMessage` for the request, the inbound handler for the reply).
 - The handler context: a Reactor schedule hook carries the OpenTelemetry context to the thread that runs a synchronous handler. `OodleMcpServlet.contextExtractor()` puts the HTTP request (headers, peer, protocol) of each message in the transport context, for rule 2b.
+
+PHP (added later, for the MCP PHP SDK `mcp/sdk` 0.10 and later): `OodleMcp::instrument($builder)` attaches to the server builder before `build()` and returns the hook; `OodleMcp::instrumentClient($transport)` wraps a client transport. The package depends on `open-telemetry/api` only; `mcp/sdk` is a suggested package, and `conflict` refuses the releases before 0.10, which have no event dispatcher or fiber context to attach to. There is no zero-code mode yet: OpenTelemetry PHP auto-instrumentation needs the `opentelemetry` extension, and the builder calls already give one-call setup. The library records no spans of its own, so nothing is turned off.
+
+Where the PHP SDK is hooked (from reading the library at 0.10.0):
+
+- The server: the builder's extension points, no patch. An `EventDispatcher` (it calls the host's dispatcher after the SDK) gets `RequestEvent` (the span starts, the intent leaves the request through `setRequest`), `ResponseEvent` (the reply is rewritten through `setResponse`), `ErrorEvent` and `NotificationEvent`. A `FiberContext` (it wraps the host's one) runs each handler with the server span current. A request handler answers `report_bug` and `request_feature`, and a loader gives the cardinality guard the live registry. The builder keeps the host's dispatcher and fiber context in private properties; the SDK reads them by reflection, and a second `instrument` call finds its own dispatcher there and changes nothing.
+- The HTTP facts (rule 2b): the events do not carry the HTTP request. Under a web server SAPI one process serves one request, so the hook reads `$_SERVER`; a command-line HTTP loop gives the PSR-7 request through a PSR-15 middleware or `setHttpRequest()`.
+- The client: a wrapper of the client transport (`send` for the request, the message callback and `runRequest` for the reply). An `HttpTransport` gives the server URL from a private property; the wrapper keeps the header-aware interface when the transport has it.
+- OpenTelemetry PHP keeps the current context per fiber, so the hook reads it without the warning a fiber with no context gives.
 
 Hook points: the MCP library's request dispatch (one span for each JSON-RPC message, also inside a batch, on every transport), not the HTTP body. The private methods differ by library version, so CI runs a version matrix (section 8). Every patch is idempotent: a server that is wrapped twice gets one set of spans.
 
@@ -162,7 +172,7 @@ These are the rules. The test suite must prove each one.
 6. An invalid `traceparent` is ignored (fall back to (b), then (c)). An unsampled parent gives an unsampled span under a ParentBased sampler.
 7. Baggage from `_meta` is in the handler's context.
 8. stdio: use (a), else start a new root. There is no HTTP context to link.
-9. Cross-language: a TypeScript client with a Python server, and the other way round, give one trace id, with the client span as the parent. The same holds for every pair with Java.
+9. Cross-language: a TypeScript client with a Python server, and the other way round, give one trace id, with the client span as the parent. The same holds for every pair with Java and PHP.
 
 ## 6. Metrics
 
@@ -244,8 +254,8 @@ Each phase ends with a PR that gets an independent review before the next phase 
 
 | | Datadog | Braintrust | PostHog | Oodle SDK |
 |---|---|---|---|---|
-| Server tracing | Py, Go, JS | TS, Py | TS, Py, Go, Ruby, Rust (events, not spans) | TS, Py, Java |
-| Client tracing and `_meta` propagation | Py, JS | Py (TS manual) | no | TS, Py, Java |
+| Server tracing | Py, Go, JS | TS, Py | TS, Py, Go, Ruby, Rust (events, not spans) | TS, Py, Java, PHP |
+| Client tracing and `_meta` propagation | Py, JS | Py (TS manual) | no | TS, Py, Java, PHP |
 | Vendor-neutral OTel export | no (ddtrace) | partial | no | yes, API only |
 | Intent | opt-in | manual pattern | on by default | on by default |
 | Feedback tools | no | manual pattern | `get_more_tools` | on by default |
