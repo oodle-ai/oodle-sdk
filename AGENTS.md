@@ -184,6 +184,14 @@ agent observability comes later as a sibling module in the same packages.
 - `Semconv.php` is the constants module; `SemconvTest` checks it against
   `spec/mcp/attributes.md`. `OODLE_SDK_SPEC_DIR` points the tests at the
   spec when the package is outside the repository.
+- `release-php.yml` publishes from a `php-vX.Y.Z` tag: `git subtree split
+  --prefix=php` goes to the read-only copy `oodle-ai/oodle-sdk-php` (main,
+  never forced) with the tag `vX.Y.Z`, because Packagist reads only a root
+  `composer.json` and Composer refuses a prefixed tag. Everything the
+  package needs must be inside `php/`: `php/LICENSE` and `php/NOTICE` are
+  copies of the root files (CI compares them), and README links stay inside
+  the folder or are absolute. `php/.gitattributes` keeps the tests and the
+  tool configs out of the Composer download.
 
 ## Cross-language e2e (`e2e/cross-language/`)
 

@@ -1,0 +1,8 @@
+# The Composer download of a release holds the package code only. The tests
+# need the spec of the repository, which the download does not hold.
+/tests                  export-ignore
+/.gitattributes         export-ignore
+/.php-cs-fixer.dist.php export-ignore
+/phpstan.dist.neon      export-ignore
+/phpstan.tests.neon     export-ignore
+/phpunit.xml.dist       export-ignore

@@ -22,6 +22,12 @@ with agent intent and agent feedback. Part of the
   streamable HTTP, on both the 2025-11-25 protocol and the 2026-07-28
   protocol. PHP 8.2 and later.
 
+The package is developed in
+[`oodle-ai/oodle-sdk`](https://github.com/oodle-ai/oodle-sdk) (folder
+`php/`). [`oodle-ai/oodle-sdk-php`](https://github.com/oodle-ai/oodle-sdk-php)
+is a read-only copy for Composer: send issues and pull requests to
+`oodle-ai/oodle-sdk`.
+
 ## Install
 
 ```sh
@@ -184,11 +190,12 @@ vendor/bin/phpstan analyse --memory-limit=1G -c phpstan.tests.neon
 composer update --prefer-lowest --prefer-stable && vendor/bin/phpunit
 ```
 
-`FixturesTest` runs every golden fixture in `../spec/fixtures`; change a
+Work in a checkout of `oodle-ai/oodle-sdk`: the tests read the spec beside
+this folder. `FixturesTest` runs every golden fixture in `../spec/fixtures`; change a
 fixture before you change behaviour. The live tests in `tests/Live` run a
 real server of the MCP PHP SDK over streamable HTTP in the same process,
 and real clients over stdio with a server process.
 
 ## License
 
-Apache License 2.0. See [LICENSE](../LICENSE) and [NOTICE](../NOTICE).
+Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).

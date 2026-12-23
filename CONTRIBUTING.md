@@ -63,9 +63,11 @@ cd php && composer update && vendor/bin/phpunit && vendor/bin/php-cs-fixer fix -
 ## Releases
 
 Maintainers publish releases by pushing a tag (`python-vX.Y.Z`,
-`typescript-vX.Y.Z` or `java-vX.Y.Z`). PyPI uses trusted publishing and npm
+`typescript-vX.Y.Z`, `java-vX.Y.Z` or `php-vX.Y.Z`). PyPI uses trusted publishing and npm
 uses trusted publishing with provenance; Maven Central gets a signed bundle
-with a token that only the publish job's environment holds. Every publish
+with a token that only the publish job's environment holds; the PHP
+release copies `php/` to the read-only repository `oodle-ai/oodle-sdk-php`,
+which Packagist reads. Every publish
 runs from GitHub Actions behind an environment approval. The steps are in
 [`docs/releasing.md`](docs/releasing.md). See `SECURITY.md` for the
 vulnerability process.

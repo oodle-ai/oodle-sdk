@@ -1,0 +1,129 @@
+name: release php
+
+# Publishes `oodle-ai/sdk` to Packagist when a tag `php-vX.Y.Z` is pushed.
+#
+# Packagist reads a Git repository and its tags, and it reads `composer.json`
+# at the root only. So the release copies the `php/` folder, with its
+# history, to the read-only repository `oodle-ai/oodle-sdk-php` and tags the
+# copy `vX.Y.Z`, the form Composer reads as a version (it refuses
+# `php-vX.Y.Z`). Then it asks Packagist to read the new tag.
+#
+# The deploy key of the copy and the Packagist token are secrets of the
+# `packagist` environment only, so no other job or workflow can read them,
+# and the environment holds the approval gate. The Packagist token is the
+# SAFE one: it can start an update and nothing more.
+#
+# Every action is pinned to a commit: this workflow holds the credentials the
+# registry trusts, and a moving tag would let an upstream change run inside
+# it. Dependabot moves the pins through reviewed pull requests.
+
+on:
+  push:
+    tags: ["php-v*"]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: php
+
+jobs:
+  build:
+    name: Build and check the package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The job never pushes; the token must not stay in .git/config
+          # while the tests run.
+          persist-credentials: false
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        with:
+          php-version: "8.2"
+          coverage: none
+      # The tag names the version; the package must agree, or a wrong tag
+      # publishes the wrong version.
+      - name: Check that the tag matches the package version
+        run: |
+          tag="${GITHUB_REF_NAME#php-v}"
+          version="$(php -r 'require "src/Version.php"; echo Oodle\Sdk\Version::VERSION;')"
+          test "$tag" = "$version" || { echo "tag $tag != src/Version.php version $version"; exit 1; }
+          echo "$tag" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|RC)[0-9]*)?$' \
+            || { echo "$tag is not a version Composer reads"; exit 1; }
+      # The copy holds only this folder, so it must carry the license files.
+      - name: Check the license files
+        run: cmp ../LICENSE LICENSE && cmp ../NOTICE NOTICE
+      - run: composer validate --strict --no-check-lock
+      - run: composer update --no-interaction --no-progress
+      - run: vendor/bin/php-cs-fixer fix --dry-run --diff
+      - run: vendor/bin/phpstan analyse --no-progress --memory-limit=1G
+      - run: vendor/bin/phpstan analyse --no-progress --memory-limit=1G -c phpstan.tests.neon
+      - run: vendor/bin/phpunit
+      # The floors in composer.json, as the php workflow checks them.
+      - run: composer update --no-interaction --no-progress --prefer-lowest --prefer-stable && vendor/bin/phpunit
+
+  publish:
+    name: Publish to Packagist
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: packagist
+      url: https://packagist.org/packages/oodle-ai/sdk
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The split replays the history of php/: it needs all of it.
+          fetch-depth: 0
+          persist-credentials: false
+      # The same history gives the same commits on every run, so the copy's
+      # main moves forward and the push never needs force. A push that the
+      # copy refuses means someone changed it by hand: stop and look.
+      - name: Split php/ into its own history
+        run: |
+          git subtree split --prefix=php -b php-split
+          git ls-tree --name-only php-split | grep -qx composer.json
+      - name: Push the copy and its tag
+        env:
+          DEPLOY_KEY: ${{ secrets.PHP_SPLIT_DEPLOY_KEY }}
+        run: |
+          version="${GITHUB_REF_NAME#php-v}"
+          umask 077
+          key="$RUNNER_TEMP/deploy_key"
+          printf '%s\n' "$DEPLOY_KEY" > "$key"
+          # GitHub's published host key (api.github.com/meta), so the push
+          # cannot go to another host.
+          echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" > "$RUNNER_TEMP/known_hosts"
+          export GIT_SSH_COMMAND="ssh -i $key -o IdentitiesOnly=yes -o UserKnownHostsFile=$RUNNER_TEMP/known_hosts -o StrictHostKeyChecking=yes"
+          remote=git@github.com:oodle-ai/oodle-sdk-php.git
+          git push "$remote" php-split:refs/heads/main
+          git push "$remote" "php-split:refs/tags/v$version"
+          rm -f "$key"
+      - name: Ask Packagist to read the new tag
+        env:
+          PACKAGIST_USERNAME: ${{ secrets.PACKAGIST_USERNAME }}
+          PACKAGIST_TOKEN: ${{ secrets.PACKAGIST_TOKEN }}
+        run: |
+          curl -sS --fail-with-body -X POST \
+            -H 'Content-Type: application/json' \
+            -H "Authorization: Bearer $PACKAGIST_USERNAME:$PACKAGIST_TOKEN" \
+            https://packagist.org/api/update-package \
+            -d '{"repository":"https://github.com/oodle-ai/oodle-sdk-php"}'
+      # The update runs as a job on Packagist; the release is done when the
+      # version is in the metadata that Composer reads.
+      - name: Wait until Composer sees the version
+        run: |
+          version="${GITHUB_REF_NAME#php-v}"
+          for _ in $(seq 60); do
+            if curl -sS https://repo.packagist.org/p2/oodle-ai/sdk.json \
+                | python3 -c 'import json, sys; v = sys.argv[1]; d = json.load(sys.stdin); sys.exit(0 if any(p["version"] in (v, "v" + v) for p in d["packages"]["oodle-ai/sdk"]) else 1)' "$version" 2>/dev/null; then
+              echo "oodle-ai/sdk $version is on Packagist"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "Packagist does not show $version after 10 minutes"
+          exit 1

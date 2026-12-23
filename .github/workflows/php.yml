@@ -30,6 +30,8 @@ jobs:
           php-version: "8.2"
           coverage: none
       - run: composer update --no-interaction --no-progress
+      # The release copies only this folder, so it carries the license files.
+      - run: cmp ../LICENSE LICENSE && cmp ../NOTICE NOTICE
       - run: vendor/bin/php-cs-fixer fix --dry-run --diff
       - run: vendor/bin/phpstan analyse --no-progress --memory-limit=1G
       - run: vendor/bin/phpstan analyse --no-progress --memory-limit=1G -c phpstan.tests.neon

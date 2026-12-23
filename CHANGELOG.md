@@ -32,7 +32,9 @@ own version; a line names the package it affects.
   `OodleMcp::instrument($builder)` attaches to the server builder and
   `OodleMcp::instrumentClient($transport)` wraps a client transport. The
   only runtime dependency is `open-telemetry/api`. It passes every golden
-  fixture. Not yet published.
+  fixture. Not yet published. `release-php.yml` publishes it from a
+  `php-vX.Y.Z` tag through the read-only copy `oodle-ai/oodle-sdk-php`,
+  which Packagist reads.
 - e2e: PHP joins the cross-language test as client and as server: sixteen
   pairings over stdio and over streamable HTTP.
 
