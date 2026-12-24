@@ -23,6 +23,7 @@ ENV_FEEDBACK: Final = "OODLE_MCP_FEEDBACK"
 ENV_CAPTURE_CONTENT: Final = "OODLE_MCP_CAPTURE_CONTENT"
 ENV_OTEL_CAPTURE_CONTENT: Final = "OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT"
 ENV_MAX_CONTENT_CHARS: Final = "OODLE_MCP_MAX_CONTENT_CHARS"
+ENV_CAPTURE_TOOL_DEFINITIONS: Final = "OODLE_MCP_CAPTURE_TOOL_DEFINITIONS"
 
 DEFAULT_INTENT_DESCRIPTION: Final = (
     "Why you call this: the user's goal. Example: 'find why checkout errors rose'."
@@ -94,6 +95,7 @@ class McpConfig:
     """Every option of the MCP module. Unset options take the environment."""
 
     capture_content: bool | None = None
+    capture_tool_definitions: bool = True
     max_content_chars: int | None = None
     redact_keys: Sequence[str] = ()
     keep_keys: Sequence[str] = ()
@@ -112,6 +114,7 @@ class Settings:
     """The options after resolution: no ``None`` and no ``bool`` shorthand."""
 
     capture_content: bool
+    capture_tool_definitions: bool
     max_content_chars: int
     redact_keys: tuple[str, ...]
     keep_keys: tuple[str, ...]
@@ -142,6 +145,13 @@ def _capture_content(option: bool | None) -> bool:
     if env_flag(ENV_CAPTURE_CONTENT) is False:
         return False
     return env_flag(ENV_OTEL_CAPTURE_CONTENT) is not False
+
+
+def _capture_tool_definitions(option: bool) -> bool:
+    # Its own switch, not capture_content: a tool definition is what the
+    # server gives every client, not data of a user. The environment turns
+    # it off, never on, as for the other features.
+    return option and env_flag(ENV_CAPTURE_TOOL_DEFINITIONS) is not False
 
 
 def _max_content_chars(option: int | None) -> int:
@@ -175,6 +185,9 @@ def resolve(config: McpConfig | None = None) -> Settings:
     config = config or McpConfig()
     return Settings(
         capture_content=_capture_content(config.capture_content),
+        capture_tool_definitions=_capture_tool_definitions(
+            config.capture_tool_definitions
+        ),
         max_content_chars=_max_content_chars(config.max_content_chars),
         redact_keys=tuple(config.redact_keys),
         keep_keys=tuple(config.keep_keys),

@@ -125,6 +125,7 @@ class LegacyLiveTest {
 
                 LiveSupport.checkToolCall(telemetry, "tcp");
                 LiveSupport.checkFeedback(telemetry, reply);
+                LiveSupport.checkCatalog(telemetry);
                 SpanData call = telemetry.span(SpanKind.SERVER, "tools/call add");
                 assertNotNull(attr(call, Semconv.MCP_SESSION_ID), "a stateful session has an id");
                 assertEquals("127.0.0.1", attr(call, Semconv.CLIENT_ADDRESS));
@@ -193,6 +194,7 @@ class LegacyLiveTest {
                 // A stateless server remembers no initialize: the User-Agent names the client.
                 LiveSupport.checkToolCall(telemetry, "tcp", "Java-http-client");
                 LiveSupport.checkFeedback(telemetry, reply);
+                LiveSupport.checkCatalog(telemetry);
                 SpanData call = telemetry.span(SpanKind.SERVER, "tools/call add");
                 assertNull(attr(call, Semconv.MCP_SESSION_ID), "a stateless server has no session");
                 assertNotNull(attr(telemetry.span(SpanKind.SERVER, "initialize"), Semconv.JSONRPC_REQUEST_ID));
@@ -221,6 +223,7 @@ class LegacyLiveTest {
 
             LiveSupport.checkToolCall(telemetry, "pipe");
             LiveSupport.checkFeedback(telemetry, reply);
+            LiveSupport.checkCatalog(telemetry);
             SpanData call = telemetry.span(SpanKind.SERVER, "tools/call add");
             assertTrue(call.getLinks().isEmpty(), "stdio has no HTTP context to link");
             client.closeGracefully();

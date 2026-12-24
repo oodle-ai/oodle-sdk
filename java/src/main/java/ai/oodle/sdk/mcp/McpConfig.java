@@ -35,6 +35,7 @@ public final class McpConfig {
     public static final String ENV_CAPTURE_CONTENT = "OODLE_MCP_CAPTURE_CONTENT";
     public static final String ENV_OTEL_CAPTURE_CONTENT = "OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT";
     public static final String ENV_MAX_CONTENT_CHARS = "OODLE_MCP_MAX_CONTENT_CHARS";
+    public static final String ENV_CAPTURE_TOOL_DEFINITIONS = "OODLE_MCP_CAPTURE_TOOL_DEFINITIONS";
 
     public static final String DEFAULT_INTENT_DESCRIPTION =
             "Why you call this: the user's goal. Example: 'find why checkout errors rose'.";
@@ -56,6 +57,7 @@ public final class McpConfig {
     }
 
     final Boolean captureContent;
+    final Boolean captureToolDefinitions;
     final Integer maxContentChars;
     final List<String> redactKeys;
     final List<String> keepKeys;
@@ -70,6 +72,7 @@ public final class McpConfig {
 
     private McpConfig(Builder b) {
         this.captureContent = b.captureContent;
+        this.captureToolDefinitions = b.captureToolDefinitions;
         this.maxContentChars = b.maxContentChars;
         this.redactKeys = List.copyOf(b.redactKeys);
         this.keepKeys = List.copyOf(b.keepKeys);
@@ -101,6 +104,12 @@ public final class McpConfig {
     public Settings resolve(Function<String, String> environment) {
         return new Settings(
                 captureContent(environment),
+                // Its own switch, not captureContent: a tool definition is what the server gives
+                // every client, not data of a user.
+                enabledAfterEnvironment(
+                        captureToolDefinitions == null || captureToolDefinitions,
+                        environment,
+                        ENV_CAPTURE_TOOL_DEFINITIONS),
                 maxContentChars(environment),
                 redactKeys,
                 keepKeys,
@@ -168,6 +177,7 @@ public final class McpConfig {
     /** Builds an {@link McpConfig}. Every option is optional. */
     public static final class Builder {
         private Boolean captureContent;
+        private Boolean captureToolDefinitions;
         private Integer maxContentChars;
         private final List<String> redactKeys = new ArrayList<>();
         private final List<String> keepKeys = new ArrayList<>();
@@ -185,6 +195,15 @@ public final class McpConfig {
         /** Record tool arguments, results, prompt arguments and resource contents. On by default. */
         public Builder captureContent(boolean value) {
             this.captureContent = value;
+            return this;
+        }
+
+        /**
+         * Record the tools of each {@code tools/list} reply as {@code gen_ai.tool.definitions} on its
+         * span. On by default; not turned off by {@link #captureContent(boolean)}.
+         */
+        public Builder captureToolDefinitions(boolean value) {
+            this.captureToolDefinitions = value;
             return this;
         }
 
@@ -495,6 +514,7 @@ public final class McpConfig {
     /** The options after resolution: no unset option and no shorthand. */
     public record Settings(
             boolean captureContent,
+            boolean captureToolDefinitions,
             int maxContentChars,
             List<String> redactKeys,
             List<String> keepKeys,

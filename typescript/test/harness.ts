@@ -280,6 +280,7 @@ function configOf(fixture: Json, hook: (report: FeedbackReport) => void): McpCon
   const provider = raw.attributes_provider as Json | undefined;
   return {
     captureContent: raw.capture_content as boolean | undefined,
+    captureToolDefinitions: raw.capture_tool_definitions as boolean | undefined,
     maxContentChars: raw.max_content_chars as number | undefined,
     redactKeys: (raw.redact_keys as string[] | undefined) ?? [],
     keepKeys: (raw.keep_keys as string[] | undefined) ?? [],

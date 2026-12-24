@@ -322,6 +322,9 @@ final class Harness {
         if (raw.get("capture_content") instanceof Boolean capture) {
             builder.captureContent(capture);
         }
+        if (raw.get("capture_tool_definitions") instanceof Boolean definitions) {
+            builder.captureToolDefinitions(definitions);
+        }
         if (raw.get("max_content_chars") instanceof Number max) {
             builder.maxContentChars(max.intValue());
         }
@@ -601,6 +604,10 @@ final class Harness {
                 }
             } else if (metric.getType() == MetricDataType.LONG_SUM) {
                 for (LongPointData point : metric.getLongSumData().getPoints()) {
+                    points.add(new MetricPoint(attributesOf(point.getAttributes()), point.getValue(), null));
+                }
+            } else if (metric.getType() == MetricDataType.LONG_GAUGE) {
+                for (LongPointData point : metric.getLongGaugeData().getPoints()) {
                     points.add(new MetricPoint(attributesOf(point.getAttributes()), point.getValue(), null));
                 }
             }
