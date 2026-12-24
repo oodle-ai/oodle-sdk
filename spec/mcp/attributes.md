@@ -67,6 +67,7 @@ when `trace_notifications` is on.
 | `mcp.client.version` | Recommended | string | proposed | See [Client identity](#7-client-identity). | |
 | `mcp.request.size` | Recommended | int | proposed | The [size](#message-size) of the request message as the server received it. | Set also when content capture is off: a size is not content. |
 | `mcp.response.size` | Recommended: a reply was sent | int | proposed | The [size](#message-size) of the reply as the client sees it, after the SDK's own changes to it (the listing, the instructions, the bug hint). | Absent for a notification and when the handler raised. |
+| `gen_ai.tool.definitions` | Opt-In in the conventions; **on by default** here | string (JSON) | semconv | `tools/list` only: the tools of the reply as the client sees them (with the intent property and the feedback tools), in the form of the conventions: see [Tool definitions](#tool-definitions). | Absent when `capture_tool_definitions` is off. Not cut and not redacted. |
 | domain attributes | as configured | string, int, float, bool | host application | See [Domain attributes](#9-domain-attributes). | Never a name the SDK set. |
 
 ## 2. Client span
@@ -300,6 +301,43 @@ The same, as observed on the client, with the attributes of
 `mcp.client.operation.duration`. `mcp.client.response.size` is not recorded
 when the transport failed before a reply came back.
 
+### The tool catalog: `mcp.server.tool.definition.size`, `mcp.server.tool.description.size` and `mcp.server.tool.input_schema.size` (gauge, By; proposed)
+
+A client puts the tool listing in the context of its model at the start of
+each session, before the first call. A tool with a long description or a
+large schema costs tokens in every session, also when no agent calls it.
+These gauges give each tool's share of that cost, and the list of the tools
+the server offers, which a query compares with the tools that agents call.
+
+The server keeps a **catalog** of the tools in its `tools/list` replies, as
+the client sees them (after the intent property and the feedback tools are
+added). Each reply updates the sizes of the tools it lists. A tool that a
+later reply does not list stays in the catalog until the process ends: a
+server can list other tools to other callers, and a tool that one caller
+sees is part of the server. The SDK observes the gauges from the catalog at
+each collection, so a tool keeps its series while the process runs, also
+in a time range with no listing. Before the first listing there is no
+point. The SDK does not read the catalog from the server registry: the
+registry holds names, not the listing.
+
+| Gauge | Value |
+| --- | --- |
+| `mcp.server.tool.definition.size` | The [size](#message-size) of the tool object in the reply: compact JSON, UTF-8. The sum over the tools is the share of the listing in the context; `mcp.server.response.size` of `tools/list` adds the envelope. |
+| `mcp.server.tool.description.size` | The UTF-8 bytes of the `description` string. `0` when the tool has none. |
+| `mcp.server.tool.input_schema.size` | The size of `inputSchema` as compact JSON, UTF-8. `0` when the tool has none. |
+
+| Attribute | Notes |
+| --- | --- |
+| `gen_ai.tool.name` | The name in the listing. The listing is the known set of the [cardinality guard](#10-cardinality-guard), so no guard applies; the catalog keeps the first 1000 names of the process and ignores later ones. |
+
+The gauges carry no domain attributes and no `mcp.client.name`: the
+catalog belongs to the server process, not to one caller. They carry
+`service.instance.id` as every point of the SDK does
+([Process identity](#process-identity)). When more than one server core in
+one process reports a tool, the point holds the largest size. The gauges
+are recorded also when content capture and `capture_tool_definitions` are
+off: a size is not content.
+
 ### `mcp.server.session.duration` and `mcp.client.session.duration` (histogram, s; semconv)
 
 Recorded once when a session ends: a streamable HTTP session with an
@@ -346,6 +384,8 @@ this order of precedence:
 Content attributes: `gen_ai.tool.call.arguments`, `gen_ai.tool.call.result`,
 `gen_ai.prompt.variables`, `mcp.resource.contents`. `gen_ai.tool.call.intent`
 and the `gen_ai.feedback.*` attributes are not content and stay on.
+`gen_ai.tool.definitions` has a switch of its own (see
+[Tool definitions](#tool-definitions)).
 
 ### Encoding
 
@@ -363,6 +403,27 @@ Unicode and line terminators). Numbers follow each language's JSON serializer
 (Python writes `1.0`, JavaScript writes `1`; `NaN` is `NaN` in Python and
 `null` in JavaScript), so a fixture that compares an exact string uses ASCII
 text and integers only.
+
+### Tool definitions
+
+`gen_ai.tool.definitions` on a `tools/list` server span holds the tools of
+the reply as the client sees them, as a JSON string (see
+[Encoding](#encoding)). Each MCP tool becomes one element in the form of the
+conventions: `type` is `function`, `inputSchema` becomes `parameters`, and
+every other member of the tool (`name`, `title`, `description`,
+`outputSchema`, `annotations`, `_meta`) stays as it is. A reply with no
+`tools` array gives no attribute.
+
+The switch is `capture_tool_definitions`: on by default, and off with
+`capture_tool_definitions=False` in code or with
+`OODLE_MCP_CAPTURE_TOOL_DEFINITIONS=false`; the environment can only turn
+it off. It does not follow `capture_content`: a tool definition is the
+text that the server gives to every client that lists its tools, not data
+of a user, and the reason to turn it off is the span size. For the same
+reason the value is not redacted (a schema property named `token` is a
+name, not a secret) and not cut: a cut array is not JSON, and the
+conventions give the attribute no size limit. The size of the whole value
+is `mcp.response.size` of the span, near enough.
 
 ### Message size
 
@@ -549,6 +610,9 @@ change. The draft upstream issue is
 | `mcp.server.response.size` | histogram | `mcp.server.operation.duration`; the RPC conventions have `rpc.server.response.size` |
 | `mcp.client.request.size` | histogram | `mcp.client.operation.duration`; the RPC conventions have `rpc.client.request.size` |
 | `mcp.client.response.size` | histogram | `mcp.client.operation.duration`; the RPC conventions have `rpc.client.response.size` |
+| `mcp.server.tool.definition.size` | gauge | `mcp.server.response.size`; one point for each tool of the listing |
+| `mcp.server.tool.description.size` | gauge | `mcp.server.tool.definition.size` |
+| `mcp.server.tool.input_schema.size` | gauge | `mcp.server.tool.definition.size` |
 
 ### Hosts with names of their own
 

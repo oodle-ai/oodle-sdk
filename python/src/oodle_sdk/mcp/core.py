@@ -54,6 +54,7 @@ from oodle_sdk._core.content import (
     first_text,
 )
 from oodle_sdk._core.jsonvalue import as_list, as_object, as_str, is_object
+from oodle_sdk.mcp.catalog import ToolCatalog, tool_definitions
 from oodle_sdk.mcp.config import McpConfig, Settings, resolve
 from oodle_sdk.mcp.domain import DomainAttributes
 from oodle_sdk.mcp.feedback import Feedback, FeedbackReport, Refusal
@@ -542,6 +543,8 @@ class ServerCore(_CoreBase):
         super().__init__(config, tracer_provider, meter_provider)
         self.registry = registry or ServerRegistry()
         self.client_names = ClientNames()
+        self.tool_catalog = ToolCatalog()
+        self._catalog_observed = False
 
     # -- receive ---------------------------------------------------------------
 
@@ -923,6 +926,7 @@ class ServerCore(_CoreBase):
             tools.extend(t for t in self.feedback.listing() if t["name"] not in present)
             new_result = {**result, "tools": tools}
             self.registry.learn_tools(self._names_in(tools))
+            self._record_listing(inbound, tools)
         elif method == semconv.METHOD_PROMPTS_LIST:
             prompts = as_list(result.get("prompts"))
             if prompts is not None:
@@ -948,6 +952,17 @@ class ServerCore(_CoreBase):
         if new_result is None:
             return reply if isinstance(reply, dict) else dict(reply)
         return {**reply, "result": new_result}
+
+    def _record_listing(self, inbound: InboundMessage, tools: list[Any]) -> None:
+        """Measure the tools the client sees and put them on the span."""
+        self.tool_catalog.update(tools)
+        if not self._catalog_observed:
+            self.instruments.observe_catalog(self.tool_catalog)
+            self._catalog_observed = True
+        if self.settings.capture_tool_definitions:
+            inbound.span.set_attribute(
+                semconv.GEN_AI_TOOL_DEFINITIONS, tool_definitions(tools)
+            )
 
     @staticmethod
     def _names_in(items: list[Any]) -> set[str]:

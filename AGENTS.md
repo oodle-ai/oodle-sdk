@@ -43,6 +43,13 @@ agent observability comes later as a sibling module in the same packages.
   sends it (intent and `_meta` included), the reply as the client sees it
   (after the SDK's rewrite). Not the handler's view. Fixtures assert exact
   `sum` values, and a size is recorded also with content capture off.
+- The tool-size gauges (`mcp.server.tool.*.size`) are observable and read
+  the server core's tool catalog at each collection. Their callbacks are
+  registered once per meter (a weak map in each language), so two server
+  cores in one process give one point per tool. A gauge, not a histogram
+  per listing: a histogram has no point in a time range with no listing.
+  `gen_ai.tool.definitions` has its own switch, not content capture, and is
+  neither redacted nor cut.
 - Fixtures run through the pure message-processing core, not through a
   live MCP library, so they stay deterministic across library versions.
   Library-specific behaviour (how a library answers an unknown tool) is a

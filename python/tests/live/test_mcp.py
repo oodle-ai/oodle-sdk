@@ -29,6 +29,7 @@ from opentelemetry.propagators.textmap import (
     default_setter,
 )
 
+from oodle_sdk._core import semconv
 from oodle_sdk.mcp import (
     FeedbackConfig,
     McpInstrumentor,
@@ -102,6 +103,27 @@ async def test_listing_offers_intent_and_feedback(telemetry: Telemetry) -> None:
     assert {"add", "report_bug", "request_feature"} <= set(by_name)
     assert "intent" in by_name["add"]["inputSchema"]["properties"]
     assert "intent" not in by_name["report_bug"]["inputSchema"]["properties"]
+
+
+async def test_listing_records_the_tool_catalog(telemetry: Telemetry) -> None:
+    server = _server(telemetry)
+    instrument(
+        server,
+        tracer_provider=telemetry.tracer_provider,
+        meter_provider=telemetry.meter_provider,
+    )
+    async with lib.connect(server) as conn:
+        tools = await conn.list_tools()
+    listed = {t["name"] for t in tools}
+    sizes = telemetry.metric_points(semconv.METRIC_SERVER_TOOL_DEFINITION_SIZE)
+    assert {a[semconv.GEN_AI_TOOL_NAME] for a, _ in sizes} == listed
+    assert all(value > 0 for _, value in sizes)
+    (span,) = telemetry.spans_named("tools/list")
+    definitions = json.loads(
+        str((span.attributes or {})[semconv.GEN_AI_TOOL_DEFINITIONS])
+    )
+    assert {d["name"] for d in definitions} == listed
+    assert all(d["type"] == "function" and "parameters" in d for d in definitions)
 
 
 async def test_report_bug_is_answered_by_the_sdk(telemetry: Telemetry) -> None:

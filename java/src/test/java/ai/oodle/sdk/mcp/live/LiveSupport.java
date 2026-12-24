@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import ai.oodle.sdk.Semconv;
+import ai.oodle.sdk.core.Json;
 import ai.oodle.sdk.mcp.CoreOptions;
 import ai.oodle.sdk.mcp.McpConfig;
 import ai.oodle.sdk.mcp.OodleMcp;
@@ -210,6 +211,31 @@ final class LiveSupport {
         Map<String, Object> properties =
                 (Map<String, Object>) ((Map<String, Object>) add.get("inputSchema")).get("properties");
         assertTrue(properties.containsKey("intent"), "the listing adds the intent argument");
+    }
+
+    /** The listing gives a size point and a definition for each listed tool. */
+    @SuppressWarnings("unchecked")
+    static void checkCatalog(Telemetry telemetry) {
+        List<String> sized = new ArrayList<>();
+        for (MetricData metric : telemetry.metrics()) {
+            if (metric.getName().equals(Semconv.METRIC_SERVER_TOOL_DEFINITION_SIZE)) {
+                metric.getLongGaugeData().getPoints().forEach(p -> {
+                    assertTrue(p.getValue() > 0, "a tool definition has a size");
+                    sized.add(p.getAttributes().get(AttributeKey.stringKey(Semconv.GEN_AI_TOOL_NAME)));
+                });
+            }
+        }
+        SpanData listing = telemetry.span(SpanKind.SERVER, "tools/list");
+        List<Map<String, Object>> definitions =
+                (List<Map<String, Object>>) Json.parse(attr(listing, Semconv.GEN_AI_TOOL_DEFINITIONS));
+        List<String> defined = new ArrayList<>();
+        for (Map<String, Object> definition : definitions) {
+            assertEquals("function", definition.get("type"));
+            assertNotNull(definition.get("parameters"));
+            defined.add((String) definition.get("name"));
+        }
+        assertTrue(defined.containsAll(List.of("add", "report_bug", "request_feature")), defined.toString());
+        assertEquals(defined.stream().sorted().toList(), sized.stream().sorted().toList());
     }
 
     /** The bug tool answers without the server's handler, and the report gets its span. */

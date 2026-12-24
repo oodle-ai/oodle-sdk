@@ -6,15 +6,24 @@ from __future__ import annotations
 import os
 import socket
 import threading
-from collections.abc import Container, Mapping
+import weakref
+from collections.abc import Callable, Container, Iterable, Mapping
 from typing import Any, cast
 
 from opentelemetry import metrics
-from opentelemetry.metrics import Counter, Histogram, MeterProvider
+from opentelemetry.metrics import (
+    CallbackOptions,
+    Counter,
+    Histogram,
+    Meter,
+    MeterProvider,
+    Observation,
+)
 from opentelemetry.util.types import Attributes
 
 from oodle_sdk import __version__
 from oodle_sdk._core import semconv
+from oodle_sdk.mcp.catalog import ToolCatalog, ToolSizes
 
 SCOPE_NAME = "oodle_sdk.mcp"
 
@@ -130,6 +139,90 @@ class StampedCounter:
         self._counter.add(amount, self._identity.stamp(attributes))
 
 
+class _CatalogGauges:
+    """The three tool-size gauges of one meter, for every catalog on it.
+
+    One meter gets one set of gauges, whatever the number of server cores
+    in the process: two cores that each made the gauges would export two
+    points for one series. A point holds the largest size that a catalog
+    has for the tool.
+    """
+
+    def __init__(self, meter: Meter, identity: _Identity) -> None:
+        self._identity = identity
+        self._lock = threading.Lock()
+        self._catalogs: weakref.WeakSet[ToolCatalog] = weakref.WeakSet()
+        for name, description, pick in (
+            (
+                semconv.METRIC_SERVER_TOOL_DEFINITION_SIZE,
+                "Size of each tool definition in the MCP tools/list reply",
+                _definition_size,
+            ),
+            (
+                semconv.METRIC_SERVER_TOOL_DESCRIPTION_SIZE,
+                "Size of the description of each tool in the MCP tools/list reply",
+                _description_size,
+            ),
+            (
+                semconv.METRIC_SERVER_TOOL_INPUT_SCHEMA_SIZE,
+                "Size of the input schema of each tool in the MCP tools/list reply",
+                _input_schema_size,
+            ),
+        ):
+            meter.create_observable_gauge(
+                name,
+                callbacks=[self._callback(pick)],
+                unit="By",
+                description=description,
+            )
+
+    def add(self, catalog: ToolCatalog) -> None:
+        with self._lock:
+            self._catalogs.add(catalog)
+
+    def _callback(
+        self, pick: Callable[[ToolSizes], int]
+    ) -> Callable[[CallbackOptions], Iterable[Observation]]:
+        def observe(_options: CallbackOptions) -> Iterable[Observation]:
+            with self._lock:
+                catalogs = list(self._catalogs)
+            largest: dict[str, int] = {}
+            for catalog in catalogs:
+                for name, sizes in catalog.snapshot().items():
+                    value = pick(sizes)
+                    if value >= largest.get(name, -1):
+                        largest[name] = value
+            return [
+                Observation(
+                    value,
+                    self._identity.stamp({semconv.GEN_AI_TOOL_NAME: name}),
+                )
+                for name, value in largest.items()
+            ]
+
+        return observe
+
+
+def _definition_size(sizes: ToolSizes) -> int:
+    return sizes.definition
+
+
+def _description_size(sizes: ToolSizes) -> int:
+    return sizes.description
+
+
+def _input_schema_size(sizes: ToolSizes) -> int:
+    return sizes.input_schema
+
+
+# The gauges of each meter. A meter that the host drops takes its gauges
+# with it.
+_catalog_gauges: weakref.WeakKeyDictionary[Meter, _CatalogGauges] = (
+    weakref.WeakKeyDictionary()
+)
+_catalog_gauges_lock = threading.Lock()
+
+
 class Instruments:
     def __init__(self, provider: MeterProvider | None) -> None:
         meter = (provider or metrics.get_meter_provider()).get_meter(
@@ -240,6 +333,15 @@ class Instruments:
                 "Size of the MCP reply messages as observed on the client",
             )
         return self._client_response_size
+
+    def observe_catalog(self, catalog: ToolCatalog) -> None:
+        """Report the sizes of the catalog on the tool-size gauges."""
+        with _catalog_gauges_lock:
+            gauges = _catalog_gauges.get(self._meter)
+            if gauges is None:
+                gauges = _CatalogGauges(self._meter, self._identity)
+                _catalog_gauges[self._meter] = gauges
+        gauges.add(catalog)
 
     @property
     def feedback_reports(self) -> StampedCounter:

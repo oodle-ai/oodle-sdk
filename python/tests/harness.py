@@ -207,6 +207,7 @@ def _config(
     provider = raw.get("attributes_provider")
     return McpConfig(
         capture_content=raw.get("capture_content"),
+        capture_tool_definitions=raw.get("capture_tool_definitions", True),
         max_content_chars=raw.get("max_content_chars"),
         redact_keys=raw.get("redact_keys", ()),
         keep_keys=raw.get("keep_keys", ()),

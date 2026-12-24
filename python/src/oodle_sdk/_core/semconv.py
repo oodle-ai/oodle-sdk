@@ -34,6 +34,8 @@ GEN_AI_PROMPT_NAME: Final = "gen_ai.prompt.name"
 GEN_AI_TOOL_CALL_ARGUMENTS: Final = "gen_ai.tool.call.arguments"
 GEN_AI_TOOL_CALL_RESULT: Final = "gen_ai.tool.call.result"
 GEN_AI_PROMPT_VARIABLES: Final = "gen_ai.prompt.variables"
+GEN_AI_TOOL_DEFINITIONS: Final = "gen_ai.tool.definitions"
+TOOL_TYPE_FUNCTION: Final = "function"
 OPERATION_EXECUTE_TOOL: Final = "execute_tool"
 
 # --- semconv: mcp ----------------------------------------------------------
@@ -90,6 +92,9 @@ METRIC_SERVER_REQUEST_SIZE: Final = "mcp.server.request.size"
 METRIC_SERVER_RESPONSE_SIZE: Final = "mcp.server.response.size"
 METRIC_CLIENT_REQUEST_SIZE: Final = "mcp.client.request.size"
 METRIC_CLIENT_RESPONSE_SIZE: Final = "mcp.client.response.size"
+METRIC_SERVER_TOOL_DEFINITION_SIZE: Final = "mcp.server.tool.definition.size"
+METRIC_SERVER_TOOL_DESCRIPTION_SIZE: Final = "mcp.server.tool.description.size"
+METRIC_SERVER_TOOL_INPUT_SCHEMA_SIZE: Final = "mcp.server.tool.input_schema.size"
 
 # Advisory bucket boundaries of the size histograms, in bytes. A tool reply
 # runs from a few hundred bytes to a megabyte; the duration buckets would
@@ -139,6 +144,9 @@ PROPOSED: Final = frozenset(
         METRIC_SERVER_RESPONSE_SIZE,
         METRIC_CLIENT_REQUEST_SIZE,
         METRIC_CLIENT_RESPONSE_SIZE,
+        METRIC_SERVER_TOOL_DEFINITION_SIZE,
+        METRIC_SERVER_TOOL_DESCRIPTION_SIZE,
+        METRIC_SERVER_TOOL_INPUT_SCHEMA_SIZE,
     }
 )
 # The proposed names that are signals, not span attributes.
@@ -150,6 +158,9 @@ PROPOSED_SIGNALS: Final = frozenset(
         METRIC_SERVER_RESPONSE_SIZE,
         METRIC_CLIENT_REQUEST_SIZE,
         METRIC_CLIENT_RESPONSE_SIZE,
+        METRIC_SERVER_TOOL_DEFINITION_SIZE,
+        METRIC_SERVER_TOOL_DESCRIPTION_SIZE,
+        METRIC_SERVER_TOOL_INPUT_SCHEMA_SIZE,
     }
 )
 
@@ -174,6 +185,7 @@ SDK_SPAN_ATTRIBUTES: Final = frozenset(
         GEN_AI_TOOL_CALL_ARGUMENTS,
         GEN_AI_TOOL_CALL_RESULT,
         GEN_AI_PROMPT_VARIABLES,
+        GEN_AI_TOOL_DEFINITIONS,
         MCP_METHOD_NAME,
         MCP_PROTOCOL_VERSION,
         MCP_SESSION_ID,
@@ -278,6 +290,7 @@ __all__ = [
     "GEN_AI_TOOL_CALL_ARGUMENTS",
     "GEN_AI_TOOL_CALL_INTENT",
     "GEN_AI_TOOL_CALL_RESULT",
+    "GEN_AI_TOOL_DEFINITIONS",
     "GEN_AI_TOOL_NAME",
     "JSONRPC_REQUEST_ID",
     "K8S_CONTAINER_NAME",
@@ -310,6 +323,9 @@ __all__ = [
     "METRIC_SERVER_REQUEST_SIZE",
     "METRIC_SERVER_RESPONSE_SIZE",
     "METRIC_SERVER_SESSION_DURATION",
+    "METRIC_SERVER_TOOL_DEFINITION_SIZE",
+    "METRIC_SERVER_TOOL_DESCRIPTION_SIZE",
+    "METRIC_SERVER_TOOL_INPUT_SCHEMA_SIZE",
     "NETWORK_PROTOCOL_NAME",
     "NETWORK_PROTOCOL_VERSION",
     "NETWORK_TRANSPORT",
@@ -327,6 +343,7 @@ __all__ = [
     "SERVICE_INSTANCE_ID",
     "SIZE_BUCKETS",
     "TOOL_ERROR",
+    "TOOL_TYPE_FUNCTION",
     "TRANSPORT_PIPE",
     "TRANSPORT_TCP",
     "USER_AGENT_ORIGINAL",

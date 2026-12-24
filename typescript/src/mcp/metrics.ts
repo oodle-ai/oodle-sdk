@@ -9,9 +9,11 @@ import {
   type Meter,
   type MeterProvider,
   metrics,
+  type ObservableResult,
 } from "@opentelemetry/api";
 import * as semconv from "../core/semconv.js";
 import { VERSION } from "../version.js";
+import type { ToolCatalog, ToolSizes } from "./catalog.js";
 
 export const SCOPE_NAME = "oodle_sdk.mcp";
 
@@ -112,6 +114,86 @@ function stampedCounter(counter: Counter, identity: Identity): Counter {
     add: (value, attributes, context) =>
       counter.add(value, identity.stamp(attributes), context),
   };
+}
+
+/**
+ * The three tool-size gauges of one meter, for every catalog on it.
+ *
+ * One meter gets one set of gauges, whatever the number of server cores in
+ * the process: two cores that each made the gauges would export two points
+ * for one series. A point holds the largest size that a catalog has for the
+ * tool.
+ */
+class CatalogGauges {
+  private readonly catalogs = new Set<WeakRef<ToolCatalog>>();
+  private readonly known = new WeakSet<ToolCatalog>();
+
+  constructor(
+    meter: Meter,
+    private readonly identity: Identity,
+  ) {
+    const gauges: [string, string, (sizes: ToolSizes) => number][] = [
+      [
+        semconv.METRIC_SERVER_TOOL_DEFINITION_SIZE,
+        "Size of each tool definition in the MCP tools/list reply",
+        (sizes) => sizes.definition,
+      ],
+      [
+        semconv.METRIC_SERVER_TOOL_DESCRIPTION_SIZE,
+        "Size of the description of each tool in the MCP tools/list reply",
+        (sizes) => sizes.description,
+      ],
+      [
+        semconv.METRIC_SERVER_TOOL_INPUT_SCHEMA_SIZE,
+        "Size of the input schema of each tool in the MCP tools/list reply",
+        (sizes) => sizes.inputSchema,
+      ],
+    ];
+    for (const [name, description, pick] of gauges) {
+      meter
+        .createObservableGauge(name, { unit: "By", description })
+        .addCallback((result) => this.observe(result, pick));
+    }
+  }
+
+  add(catalog: ToolCatalog): void {
+    if (!this.known.has(catalog)) {
+      this.known.add(catalog);
+      this.catalogs.add(new WeakRef(catalog));
+    }
+  }
+
+  private observe(result: ObservableResult, pick: (sizes: ToolSizes) => number): void {
+    const largest = new Map<string, number>();
+    for (const ref of this.catalogs) {
+      const catalog = ref.deref();
+      if (catalog === undefined) {
+        // The core that owned the catalog is gone.
+        this.catalogs.delete(ref);
+        continue;
+      }
+      for (const [name, sizes] of catalog.snapshot()) {
+        const value = pick(sizes);
+        if (value >= (largest.get(name) ?? -1)) {
+          largest.set(name, value);
+        }
+      }
+    }
+    for (const [name, value] of largest) {
+      result.observe(value, this.identity.stamp({ [semconv.GEN_AI_TOOL_NAME]: name }));
+    }
+  }
+}
+
+// The gauges of each meter. The ESM and the CommonJS build may both load in
+// one process, so the registry lives on globalThis under a Symbol.for key.
+const CATALOG_GAUGES_KEY = Symbol.for("oodle_sdk.mcp.catalog_gauges");
+type GaugeRegistry = WeakMap<Meter, CatalogGauges>;
+
+function catalogGauges(): GaugeRegistry {
+  const holder = globalThis as { [CATALOG_GAUGES_KEY]?: GaugeRegistry };
+  holder[CATALOG_GAUGES_KEY] ??= new WeakMap();
+  return holder[CATALOG_GAUGES_KEY];
 }
 
 export class Instruments {
@@ -216,6 +298,17 @@ export class Instruments {
       "Size of the MCP reply messages as observed on the client",
     );
     return this.clientResponseSizeInstrument;
+  }
+
+  /** Report the sizes of the catalog on the tool-size gauges. */
+  observeCatalog(catalog: ToolCatalog): void {
+    const registry = catalogGauges();
+    let gauges = registry.get(this.meter);
+    if (gauges === undefined) {
+      gauges = new CatalogGauges(this.meter, this.identity);
+      registry.set(this.meter, gauges);
+    }
+    gauges.add(catalog);
   }
 
   get feedbackReports(): Counter {

@@ -42,6 +42,8 @@ public final class ServerCore extends CoreBase {
 
     private final ServerRegistry registry;
     final Instruments.ClientNames clientNames = new Instruments.ClientNames();
+    final ToolCatalog toolCatalog = new ToolCatalog();
+    private volatile boolean catalogObserved;
 
     public ServerCore() {
         this((McpConfig) null, null, null);
@@ -298,6 +300,7 @@ public final class ServerCore extends CoreBase {
             result.put("tools", tools);
             out.put("result", result);
             registry.learnTools(namesIn(tools));
+            recordListing(inbound, tools);
         } else if (method.equals(Semconv.METHOD_PROMPTS_LIST)) {
             List<Object> prompts = JsonValue.asList(result.get("prompts"));
             if (prompts != null) {
@@ -323,6 +326,18 @@ public final class ServerCore extends CoreBase {
             }
         }
         return out;
+    }
+
+    /** Measure the tools the client sees and put them on the span. */
+    private void recordListing(InboundMessage inbound, List<Object> tools) {
+        toolCatalog.update(tools);
+        if (!catalogObserved) {
+            instruments().observeCatalog(toolCatalog);
+            catalogObserved = true;
+        }
+        if (settings.captureToolDefinitions()) {
+            inbound.span.setAttribute(Semconv.GEN_AI_TOOL_DEFINITIONS, ToolCatalog.definitions(tools));
+        }
     }
 
     @Override

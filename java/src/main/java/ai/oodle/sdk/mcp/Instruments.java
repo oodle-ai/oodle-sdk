@@ -10,17 +10,22 @@ import io.opentelemetry.api.metrics.LongCounter;
 import io.opentelemetry.api.metrics.LongHistogram;
 import io.opentelemetry.api.metrics.Meter;
 import io.opentelemetry.api.metrics.MeterProvider;
+import io.opentelemetry.api.metrics.ObservableLongMeasurement;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.net.InetAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.ToLongFunction;
 
 /** The instruments of the MCP module, created lazily on the given MeterProvider. */
 final class Instruments {
@@ -141,6 +146,79 @@ final class Instruments {
                     .build();
         }
         feedbackReports.add(1, stamp(attributes));
+    }
+
+    /** Report the sizes of the catalog on the tool-size gauges. */
+    void observeCatalog(ToolCatalog catalog) {
+        CatalogGauges gauges;
+        synchronized (CATALOG_GAUGES) {
+            gauges = CATALOG_GAUGES.computeIfAbsent(meter, m -> new CatalogGauges(this));
+        }
+        gauges.add(catalog);
+    }
+
+    /** The gauges of each meter. A meter that the host drops takes its gauges with it. */
+    private static final Map<Meter, CatalogGauges> CATALOG_GAUGES = new WeakHashMap<>();
+
+    /**
+     * The three tool-size gauges of one meter, for every catalog on it.
+     *
+     * <p>One meter gets one set of gauges, whatever the number of server cores in the process: two
+     * cores that each made the gauges would export two points for one series. A point holds the
+     * largest size that a catalog has for the tool.
+     */
+    private static final class CatalogGauges {
+        private final Instruments instruments;
+        private final Set<ToolCatalog> catalogs =
+                Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
+
+        CatalogGauges(Instruments instruments) {
+            this.instruments = instruments;
+            gauge(
+                    Semconv.METRIC_SERVER_TOOL_DEFINITION_SIZE,
+                    "Size of each tool definition in the MCP tools/list reply",
+                    ToolCatalog.ToolSizes::definition);
+            gauge(
+                    Semconv.METRIC_SERVER_TOOL_DESCRIPTION_SIZE,
+                    "Size of the description of each tool in the MCP tools/list reply",
+                    ToolCatalog.ToolSizes::description);
+            gauge(
+                    Semconv.METRIC_SERVER_TOOL_INPUT_SCHEMA_SIZE,
+                    "Size of the input schema of each tool in the MCP tools/list reply",
+                    ToolCatalog.ToolSizes::inputSchema);
+        }
+
+        void add(ToolCatalog catalog) {
+            catalogs.add(catalog);
+        }
+
+        private void gauge(String name, String description, ToLongFunction<ToolCatalog.ToolSizes> pick) {
+            instruments
+                    .meter
+                    .gaugeBuilder(name)
+                    .setUnit("By")
+                    .setDescription(description)
+                    .ofLongs()
+                    .buildWithCallback(measurement -> observe(measurement, pick));
+        }
+
+        private void observe(ObservableLongMeasurement measurement, ToLongFunction<ToolCatalog.ToolSizes> pick) {
+            List<ToolCatalog> current;
+            synchronized (catalogs) {
+                current = List.copyOf(catalogs);
+            }
+            Map<String, Long> largest = new HashMap<>();
+            for (ToolCatalog catalog : current) {
+                for (Map.Entry<String, ToolCatalog.ToolSizes> entry :
+                        catalog.snapshot().entrySet()) {
+                    largest.merge(entry.getKey(), pick.applyAsLong(entry.getValue()), Math::max);
+                }
+            }
+            for (Map.Entry<String, Long> entry : largest.entrySet()) {
+                measurement.record(
+                        entry.getValue(), instruments.stamp(Map.of(Semconv.GEN_AI_TOOL_NAME, entry.getKey())));
+            }
+        }
     }
 
     /**
