@@ -41,6 +41,8 @@ final class Semconv
     public const GEN_AI_TOOL_CALL_ARGUMENTS = 'gen_ai.tool.call.arguments';
     public const GEN_AI_TOOL_CALL_RESULT = 'gen_ai.tool.call.result';
     public const GEN_AI_PROMPT_VARIABLES = 'gen_ai.prompt.variables';
+    public const GEN_AI_TOOL_DEFINITIONS = 'gen_ai.tool.definitions';
+    public const TOOL_TYPE_FUNCTION = 'function';
     public const OPERATION_EXECUTE_TOOL = 'execute_tool';
 
     // --- semconv: mcp --------------------------------------------------------
@@ -83,6 +85,9 @@ final class Semconv
     public const METRIC_SERVER_RESPONSE_SIZE = 'mcp.server.response.size';
     public const METRIC_CLIENT_REQUEST_SIZE = 'mcp.client.request.size';
     public const METRIC_CLIENT_RESPONSE_SIZE = 'mcp.client.response.size';
+    public const METRIC_SERVER_TOOL_DEFINITION_SIZE = 'mcp.server.tool.definition.size';
+    public const METRIC_SERVER_TOOL_DESCRIPTION_SIZE = 'mcp.server.tool.description.size';
+    public const METRIC_SERVER_TOOL_INPUT_SCHEMA_SIZE = 'mcp.server.tool.input_schema.size';
 
     /**
      * Advisory bucket boundaries of the size histograms, in bytes. A tool reply
@@ -120,6 +125,9 @@ final class Semconv
         self::METRIC_SERVER_RESPONSE_SIZE,
         self::METRIC_CLIENT_REQUEST_SIZE,
         self::METRIC_CLIENT_RESPONSE_SIZE,
+        self::METRIC_SERVER_TOOL_DEFINITION_SIZE,
+        self::METRIC_SERVER_TOOL_DESCRIPTION_SIZE,
+        self::METRIC_SERVER_TOOL_INPUT_SCHEMA_SIZE,
     ];
 
     /** The proposed names that are signals, not span attributes. */
@@ -130,6 +138,9 @@ final class Semconv
         self::METRIC_SERVER_RESPONSE_SIZE,
         self::METRIC_CLIENT_REQUEST_SIZE,
         self::METRIC_CLIENT_RESPONSE_SIZE,
+        self::METRIC_SERVER_TOOL_DEFINITION_SIZE,
+        self::METRIC_SERVER_TOOL_DESCRIPTION_SIZE,
+        self::METRIC_SERVER_TOOL_INPUT_SCHEMA_SIZE,
     ];
 
     /**
@@ -154,6 +165,7 @@ final class Semconv
         self::GEN_AI_TOOL_CALL_ARGUMENTS,
         self::GEN_AI_TOOL_CALL_RESULT,
         self::GEN_AI_PROMPT_VARIABLES,
+        self::GEN_AI_TOOL_DEFINITIONS,
         self::MCP_METHOD_NAME,
         self::MCP_PROTOCOL_VERSION,
         self::MCP_SESSION_ID,

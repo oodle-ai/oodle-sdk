@@ -343,12 +343,14 @@ final class Harness
             );
         }
         $capture = Json::get($raw, 'capture_content');
+        $definitions = Json::get($raw, 'capture_tool_definitions');
         $max = Json::get($raw, 'max_content_chars');
         $attributes = Json::obj(Json::get($raw, 'attributes'));
         $provider = Json::obj(Json::get($raw, 'attributes_provider'));
 
         return new McpConfig(
             captureContent: \is_bool($capture) ? $capture : null,
+            captureToolDefinitions: \is_bool($definitions) ? $definitions : null,
             maxContentChars: \is_int($max) ? $max : null,
             redactKeys: self::strings(Json::get($raw, 'redact_keys')),
             keepKeys: self::strings(Json::get($raw, 'keep_keys')),

@@ -33,6 +33,7 @@ final class Settings
         public readonly ?\Closure $attributesProvider,
         public readonly array $baggageAttributes,
         public readonly array $metricAttributes,
+        public readonly bool $captureToolDefinitions = true,
     ) {
         $this->metricAttributeSet = array_fill_keys($metricAttributes, true);
     }

@@ -46,11 +46,17 @@ final class ServerCore extends CoreBase
     /** @internal */
     public readonly ClientNames $clientNames;
 
+    /** @internal */
+    public readonly ToolCatalog $toolCatalog;
+
+    private bool $catalogObserved = false;
+
     public function __construct(McpConfig|Settings|null $config = null, ?ServerRegistry $registry = null, ?CoreOptions $options = null)
     {
         parent::__construct($config, $options);
         $this->registry = $registry ?? new ServerRegistry();
         $this->clientNames = new ClientNames();
+        $this->toolCatalog = new ToolCatalog();
     }
 
     public function registry(): ServerRegistry
@@ -335,6 +341,7 @@ final class ServerCore extends CoreBase
             $result->tools = $tools;
             $out->result = $result;
             $this->registry->learnTools(Messages::namesIn($tools));
+            $this->recordListing($inbound, $tools);
         } elseif (Semconv::METHOD_PROMPTS_LIST === $method) {
             $prompts = Json::lst(Json::get($result, 'prompts'));
             if (null !== $prompts) {
@@ -364,6 +371,23 @@ final class ServerCore extends CoreBase
     }
 
     /** @internal */
+    /**
+     * Measure the tools the client sees and put them on the span.
+     *
+     * @param list<mixed> $tools
+     */
+    private function recordListing(InboundMessage $inbound, array $tools): void
+    {
+        $this->toolCatalog->update($tools);
+        if (!$this->catalogObserved) {
+            $this->instruments()->observeCatalog($this->toolCatalog);
+            $this->catalogObserved = true;
+        }
+        if ($this->settings->captureToolDefinitions) {
+            $inbound->span()->setAttribute(Semconv::GEN_AI_TOOL_DEFINITIONS, ToolCatalog::definitions($tools));
+        }
+    }
+
     public function recordMetrics(Operation $op, float $seconds): void
     {
         $attrs = Instruments::metricAttributes(

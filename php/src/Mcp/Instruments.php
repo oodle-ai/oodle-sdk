@@ -12,6 +12,7 @@ use OpenTelemetry\API\Metrics\CounterInterface;
 use OpenTelemetry\API\Metrics\HistogramInterface;
 use OpenTelemetry\API\Metrics\MeterInterface;
 use OpenTelemetry\API\Metrics\MeterProviderInterface;
+use OpenTelemetry\API\Metrics\ObserverInterface;
 
 /**
  * The instruments of the MCP module, created lazily on the given meter provider.
@@ -156,6 +157,55 @@ final class Instruments
             'Feedback reports that agents sent',
         );
         $this->feedbackReports->add(1, $this->stamp($attributes));
+    }
+
+    /**
+     * The catalogs on each meter provider, and the provider's gauges.
+     *
+     * One provider gets one set of gauges, whatever the number of server
+     * cores in the process: two cores that each made the gauges would export
+     * two points for one series. A provider that the host drops takes its
+     * gauges with it.
+     *
+     * @var \WeakMap<MeterProviderInterface, \WeakMap<ToolCatalog, true>>|null
+     */
+    private static ?\WeakMap $catalogs = null;
+
+    /** Report the sizes of the catalog on the tool-size gauges. */
+    public function observeCatalog(ToolCatalog $catalog): void
+    {
+        self::$catalogs ??= new \WeakMap();
+        $catalogs = self::$catalogs[$this->provider] ?? null;
+        if (null === $catalogs) {
+            /** @var \WeakMap<ToolCatalog, true> $catalogs */
+            $catalogs = new \WeakMap();
+            self::$catalogs[$this->provider] = $catalogs;
+            $this->catalogGauge(Semconv::METRIC_SERVER_TOOL_DEFINITION_SIZE, 'Size of each tool definition in the MCP tools/list reply', 'definition', $catalogs);
+            $this->catalogGauge(Semconv::METRIC_SERVER_TOOL_DESCRIPTION_SIZE, 'Size of the description of each tool in the MCP tools/list reply', 'description', $catalogs);
+            $this->catalogGauge(Semconv::METRIC_SERVER_TOOL_INPUT_SCHEMA_SIZE, 'Size of the input schema of each tool in the MCP tools/list reply', 'inputSchema', $catalogs);
+        }
+        $catalogs[$catalog] = true;
+    }
+
+    /**
+     * A point holds the largest size that a catalog has for the tool.
+     *
+     * @param 'definition'|'description'|'inputSchema' $pick
+     * @param \WeakMap<ToolCatalog, true>              $catalogs
+     */
+    private function catalogGauge(string $name, string $description, string $pick, \WeakMap $catalogs): void
+    {
+        $this->meter->createObservableGauge($name, 'By', $description, [], function (ObserverInterface $observer) use ($pick, $catalogs): void {
+            $largest = [];
+            foreach ($catalogs as $catalog => $_) {
+                foreach ($catalog->snapshot() as $tool => $sizes) {
+                    $largest[$tool] = max($largest[$tool] ?? 0, $sizes[$pick]);
+                }
+            }
+            foreach ($largest as $tool => $value) {
+                $observer->observe($value, $this->stamp([Semconv::GEN_AI_TOOL_NAME => (string) $tool]));
+            }
+        });
     }
 
     /**

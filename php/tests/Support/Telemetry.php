@@ -14,6 +14,7 @@ use OpenTelemetry\Context\Propagation\MultiTextMapPropagator;
 use OpenTelemetry\Context\Propagation\TextMapPropagatorInterface;
 use OpenTelemetry\SDK\Common\Attribute\Attributes;
 use OpenTelemetry\SDK\Common\Future\CancellationInterface;
+use OpenTelemetry\SDK\Metrics\Data\Gauge;
 use OpenTelemetry\SDK\Metrics\Data\Histogram;
 use OpenTelemetry\SDK\Metrics\Data\Sum;
 use OpenTelemetry\SDK\Metrics\MeterProvider;
@@ -137,7 +138,7 @@ final class Telemetry
                 foreach ($data->dataPoints as $point) {
                     $points[] = ['attributes' => self::attributes($point->attributes->toArray()), 'value' => (float) $point->count, 'sum' => (float) $point->sum];
                 }
-            } elseif ($data instanceof Sum) {
+            } elseif ($data instanceof Sum || $data instanceof Gauge) {
                 foreach ($data->dataPoints as $point) {
                     $points[] = ['attributes' => self::attributes($point->attributes->toArray()), 'value' => (float) $point->value, 'sum' => null];
                 }

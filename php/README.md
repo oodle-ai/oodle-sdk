@@ -99,7 +99,8 @@ a span for the request, the MCP span links to it.
 ## Configuration
 
 The names are the ones of the root README in `camelCase`, as named
-arguments of `McpConfig`: `captureContent`, `maxContentChars`, `redactKeys`,
+arguments of `McpConfig`: `captureContent`, `captureToolDefinitions`,
+`maxContentChars`, `redactKeys`,
 `keepKeys`, `traceNotifications`, `augmentInstructions`, `intent`
 (`IntentConfig`), `feedback` (`FeedbackConfig`), `attributes`,
 `attributesProvider`, `baggageAttributes` and `metricAttributes`. The
