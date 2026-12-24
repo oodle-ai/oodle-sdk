@@ -16,7 +16,7 @@ backend can receive it. A module for agent observability will follow.
 | TypeScript | npm [`@oodle-ai/sdk`](typescript/) | `@oodle-ai/sdk/mcp` | `@modelcontextprotocol/sdk` 1.13 and later, `@modelcontextprotocol/server` and `client` 2.x |
 | Java | Maven [`ai.oodle:oodle-sdk`](java/) | `ai.oodle.sdk.mcp` | MCP Java SDK (`io.modelcontextprotocol.sdk:mcp-core`) 2.2 and later, both its 2025-11-25 and its 2026-07-28 API; Java 17 and later |
 
-> **Status:** Python 0.2.0, TypeScript 0.1.0 and Java 0.1.0 are the
+> **Status:** Python 0.3.0, TypeScript 0.1.0 and Java 0.1.0 are the
 > current releases. The API can still change before 1.0; the
 > [CHANGELOG](CHANGELOG.md) lists every change.
 

@@ -107,6 +107,32 @@ own version; a line names the package it affects.
 - python, typescript: an overhead benchmark per package
   (`python/benchmarks/overhead.py`, `typescript/bench/overhead.mjs`).
 
+## python 0.3.0 - 2026-12-24
+
+### Added
+
+- spec, python: the tool catalog. Each `tools/list` reply updates a
+  catalog of the server's tools, and three gauges report it at each
+  collection, one point per tool with `gen_ai.tool.name`:
+  `mcp.server.tool.definition.size`, `mcp.server.tool.description.size`
+  and `mcp.server.tool.input_schema.size` (bytes). A client puts the
+  listing in the context of its model in each session, so the gauges show
+  which tools cost the most tokens before any call, and a query that
+  compares them with the call counts finds the tools that no agent calls.
+- spec, python: `gen_ai.tool.definitions` on the `tools/list` server span,
+  with the description and the schema of each tool as the client sees
+  them. On by default; turn it off with `capture_tool_definitions=False`
+  or `OODLE_MCP_CAPTURE_TOOL_DEFINITIONS=false`. Content capture does not
+  turn it off.
+
+### Changed
+
+- python: the lowest OpenTelemetry is `opentelemetry-api` 1.30 and
+  `opentelemetry-instrumentation` 0.51b0 (was 1.26 and 0.47b0). The SDK gives
+  its histograms a bucket advisory, which `create_histogram` takes from 1.30
+  only; on 1.26 to 1.29 the SDK did not import. CI now runs the fixture
+  suite on the lowest releases.
+
 ## java 0.1.0 - 2026-12-19
 
 The first Java release, on Maven Central as `ai.oodle:oodle-sdk`. It
