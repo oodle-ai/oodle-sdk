@@ -363,6 +363,25 @@ export function liveSuite(lib: LiveLib): void {
       );
     });
 
+    test("the listing records the tool catalog", async () => {
+      const server = lib.makeServer(telemetry.tracerProvider);
+      const client = lib.makeClient();
+      instrumentMcpServer(server.high, {}, providers());
+      const close = await connected(server, client);
+      const listed = (await client.listTools()) as { tools: Array<{ name: string }> };
+      await close();
+      const names = new Set(listed.tools.map((t) => t.name));
+      const sizes = await telemetry.metricPoints("mcp.server.tool.definition.size");
+      expect(new Set(sizes.map(([a]) => a["gen_ai.tool.name"]))).toEqual(names);
+      expect(sizes.every(([, value]) => value > 0)).toBe(true);
+      const span = telemetry.spanOfKind("tools/list", "SERVER");
+      const definitions = JSON.parse(
+        String(span.attributes["gen_ai.tool.definitions"]),
+      ) as Array<{ name: string; type: string; parameters?: unknown }>;
+      expect(new Set(definitions.map((d) => d.name))).toEqual(names);
+      expect(definitions.every((d) => d.type === "function" && d.parameters)).toBe(true);
+    });
+
     test("report_bug is answered by the SDK", async () => {
       const server = lib.makeServer(telemetry.tracerProvider);
       const client = lib.makeClient();

@@ -14,6 +14,7 @@ import type { ProviderRequest } from "./message.js";
 export const ENV_INTENT = "OODLE_MCP_INTENT";
 export const ENV_FEEDBACK = "OODLE_MCP_FEEDBACK";
 export const ENV_CAPTURE_CONTENT = "OODLE_MCP_CAPTURE_CONTENT";
+export const ENV_CAPTURE_TOOL_DEFINITIONS = "OODLE_MCP_CAPTURE_TOOL_DEFINITIONS";
 export const ENV_OTEL_CAPTURE_CONTENT =
   "OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT";
 export const ENV_MAX_CONTENT_CHARS = "OODLE_MCP_MAX_CONTENT_CHARS";
@@ -121,6 +122,7 @@ export function feedbackToolNames(feedback: FeedbackSettings): ReadonlySet<strin
 /** Every option of the MCP module. Unset options take the environment. */
 export interface McpConfig {
   captureContent?: boolean;
+  captureToolDefinitions?: boolean;
   maxContentChars?: number;
   redactKeys?: Iterable<string>;
   keepKeys?: Iterable<string>;
@@ -137,6 +139,7 @@ export interface McpConfig {
 /** The options after resolution: no `undefined` and no `boolean` shorthand. */
 export interface Settings {
   captureContent: boolean;
+  captureToolDefinitions: boolean;
   maxContentChars: number;
   redactKeys: readonly string[];
   keepKeys: readonly string[];
@@ -217,6 +220,12 @@ function resolveFeedback(option: FeedbackConfig | boolean | undefined): Feedback
 export function resolve(config: McpConfig = {}): Settings {
   return {
     captureContent: captureContent(config.captureContent),
+    // Its own switch, not captureContent: a tool definition is what the
+    // server gives every client, not data of a user.
+    captureToolDefinitions: enabledAfterEnvironment(
+      config.captureToolDefinitions ?? true,
+      ENV_CAPTURE_TOOL_DEFINITIONS,
+    ),
     maxContentChars: maxContentChars(config.maxContentChars),
     redactKeys: [...(config.redactKeys ?? [])],
     keepKeys: [...(config.keepKeys ?? [])],

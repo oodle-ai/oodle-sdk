@@ -40,6 +40,8 @@ public final class Semconv {
     public static final String GEN_AI_TOOL_CALL_ARGUMENTS = "gen_ai.tool.call.arguments";
     public static final String GEN_AI_TOOL_CALL_RESULT = "gen_ai.tool.call.result";
     public static final String GEN_AI_PROMPT_VARIABLES = "gen_ai.prompt.variables";
+    public static final String GEN_AI_TOOL_DEFINITIONS = "gen_ai.tool.definitions";
+    public static final String TOOL_TYPE_FUNCTION = "function";
     public static final String OPERATION_EXECUTE_TOOL = "execute_tool";
 
     // --- semconv: mcp --------------------------------------------------------
@@ -82,6 +84,9 @@ public final class Semconv {
     public static final String METRIC_SERVER_RESPONSE_SIZE = "mcp.server.response.size";
     public static final String METRIC_CLIENT_REQUEST_SIZE = "mcp.client.request.size";
     public static final String METRIC_CLIENT_RESPONSE_SIZE = "mcp.client.response.size";
+    public static final String METRIC_SERVER_TOOL_DEFINITION_SIZE = "mcp.server.tool.definition.size";
+    public static final String METRIC_SERVER_TOOL_DESCRIPTION_SIZE = "mcp.server.tool.description.size";
+    public static final String METRIC_SERVER_TOOL_INPUT_SCHEMA_SIZE = "mcp.server.tool.input_schema.size";
 
     /**
      * Advisory bucket boundaries of the size histograms, in bytes. A tool reply runs from a few
@@ -130,7 +135,10 @@ public final class Semconv {
             METRIC_SERVER_REQUEST_SIZE,
             METRIC_SERVER_RESPONSE_SIZE,
             METRIC_CLIENT_REQUEST_SIZE,
-            METRIC_CLIENT_RESPONSE_SIZE);
+            METRIC_CLIENT_RESPONSE_SIZE,
+            METRIC_SERVER_TOOL_DEFINITION_SIZE,
+            METRIC_SERVER_TOOL_DESCRIPTION_SIZE,
+            METRIC_SERVER_TOOL_INPUT_SCHEMA_SIZE);
 
     /** The proposed names that are signals, not span attributes. */
     public static final Set<String> PROPOSED_SIGNALS = Set.of(
@@ -139,7 +147,10 @@ public final class Semconv {
             METRIC_SERVER_REQUEST_SIZE,
             METRIC_SERVER_RESPONSE_SIZE,
             METRIC_CLIENT_REQUEST_SIZE,
-            METRIC_CLIENT_RESPONSE_SIZE);
+            METRIC_CLIENT_RESPONSE_SIZE,
+            METRIC_SERVER_TOOL_DEFINITION_SIZE,
+            METRIC_SERVER_TOOL_DESCRIPTION_SIZE,
+            METRIC_SERVER_TOOL_INPUT_SCHEMA_SIZE);
 
     /**
      * Every span attribute the SDK itself sets. A domain attribute with one of these keys is
@@ -165,6 +176,7 @@ public final class Semconv {
                 GEN_AI_TOOL_CALL_ARGUMENTS,
                 GEN_AI_TOOL_CALL_RESULT,
                 GEN_AI_PROMPT_VARIABLES,
+                GEN_AI_TOOL_DEFINITIONS,
                 MCP_METHOD_NAME,
                 MCP_PROTOCOL_VERSION,
                 MCP_SESSION_ID,

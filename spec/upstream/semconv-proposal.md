@@ -163,6 +163,23 @@ off. The RPC conventions record this as `rpc.message.uncompressed_size` on a
 `message` event; MCP instrumentations record no message events, and an
 attribute is what a trace query filters on.
 
+### Metrics `mcp.server.tool.definition.size`, `mcp.server.tool.description.size`, `mcp.server.tool.input_schema.size`
+
+| Metric | Instrument | Unit | Description |
+| --- | --- | --- | --- |
+| `mcp.server.tool.definition.size` | Gauge | `By` | Size of each tool definition in the MCP tools/list reply |
+| `mcp.server.tool.description.size` | Gauge | `By` | Size of the description of each tool in the MCP tools/list reply |
+| `mcp.server.tool.input_schema.size` | Gauge | `By` | Size of the input schema of each tool in the MCP tools/list reply |
+
+One point for each tool the server lists, with `gen_ai.tool.name`. A client
+puts the listing in the context of its model in each session, so a long
+description or a large schema costs tokens in every session, also when no
+agent calls the tool. The response-size metric shows the cost of the calls;
+these gauges show the cost of the listing, and with the call counts they
+show the tools that no agent calls. The value is the compact UTF-8 JSON of
+the tool object (of the description string, of `inputSchema`), as for the
+message sizes.
+
 ## Why `gen_ai` and not `mcp`
 
 Intent and feedback are properties of an agent's tool call, whatever the
@@ -190,6 +207,10 @@ another RPC, records the same two things. The MCP conventions already reuse
    conventions do, or the `result` of a `tools/call` only, which is what
    reaches the model? This proposal measures the message: one definition for
    every method, and the envelope is a few dozen bytes.
+
+7. Should the tool-size gauges be one gauge with an attribute for the part
+   (`definition`, `description`, `input_schema`)? This proposal uses three
+   names, so that a sum over a gauge never adds a part to the whole.
 
 ## Reference implementation
 

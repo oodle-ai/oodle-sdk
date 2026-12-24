@@ -6,6 +6,23 @@ own version; a line names the package it affects.
 
 ## Unreleased
 
+### Added
+
+- spec, python, typescript, java: the tool catalog. Each `tools/list`
+  reply updates a catalog of the server's tools, and three gauges report
+  it at each collection, one point per tool with `gen_ai.tool.name`:
+  `mcp.server.tool.definition.size`, `mcp.server.tool.description.size`
+  and `mcp.server.tool.input_schema.size` (bytes). A client puts the
+  listing in the context of its model in each session, so the gauges show
+  which tools cost the most tokens before any call, and a query that
+  compares them with the call counts finds the tools that no agent calls.
+- spec, python, typescript, java: `gen_ai.tool.definitions` on the
+  `tools/list` server span, with the description and the schema of each
+  tool as the client sees them. On by default; turn it off with
+  `capture_tool_definitions=False` (`captureToolDefinitions`) or
+  `OODLE_MCP_CAPTURE_TOOL_DEFINITIONS=false`. Content capture does not
+  turn it off.
+
 ### Changed
 
 - spec, python, typescript: **breaking for readers.** A `tools/call` reply

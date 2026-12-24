@@ -114,7 +114,7 @@ and `transport(TransportInfo.Kind)`.
 ## Configuration
 
 The names are the ones of the root README in `camelCase`, on
-`McpConfig.builder()`: `captureContent`, `maxContentChars`, `redactKeys`,
+`McpConfig.builder()`: `captureContent`, `captureToolDefinitions`, `maxContentChars`, `redactKeys`,
 `keepKeys`, `traceNotifications`, `augmentInstructions`, `intent`
 (`McpConfig.IntentConfig.builder()`), `feedback`
 (`McpConfig.FeedbackConfig.builder()`), `attributes`, `attributesProvider`,

@@ -24,3 +24,10 @@ and binary content, and a limit cuts long values. Redaction by key name cannot
 find every secret. If your tools carry sensitive data, turn content capture off
 with `capture_content=False` or `OODLE_MCP_CAPTURE_CONTENT=false`, or configure
 your OpenTelemetry pipeline to drop the content attributes.
+
+The SDK also records the tools of each `tools/list` reply (names,
+descriptions and schemas) on its span as `gen_ai.tool.definitions`, without
+redaction, because every client that lists the tools gets the same text. If
+your tool descriptions hold text that must not leave your systems, turn this
+off with `capture_tool_definitions=False` or
+`OODLE_MCP_CAPTURE_TOOL_DEFINITIONS=false`.

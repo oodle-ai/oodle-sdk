@@ -51,6 +51,7 @@ import { asList, asObject, asStr, isObject, type JsonObject } from "../core/json
 import { errorMessage, errorType } from "../core/logging.js";
 import * as semconv from "../core/semconv.js";
 import { VERSION } from "../version.js";
+import { ToolCatalog, toolDefinitions } from "./catalog.js";
 import { isSettings, type McpConfig, resolve, type Settings } from "./config.js";
 import { DomainAttributes } from "./domain.js";
 import {
@@ -634,6 +635,8 @@ export type { CoreBase };
 export class ServerCore extends CoreBase {
   readonly registry: ServerRegistry;
   readonly clientNames = new ClientNames();
+  readonly toolCatalog = new ToolCatalog();
+  private catalogObserved = false;
 
   constructor(
     config?: McpConfig | Settings,
@@ -916,6 +919,7 @@ export class ServerCore extends CoreBase {
       }
       out.result = { ...result, tools };
       this.registry.learnTools(namesIn(tools));
+      this.recordListing(inbound, tools);
     } else if (method === semconv.METHOD_PROMPTS_LIST) {
       const prompts = asList(result.prompts);
       if (prompts !== undefined) {
@@ -942,6 +946,18 @@ export class ServerCore extends CoreBase {
       }
     }
     return out;
+  }
+
+  /** Measure the tools the client sees and put them on the span. */
+  private recordListing(inbound: InboundMessage, tools: readonly unknown[]): void {
+    this.toolCatalog.update(tools);
+    if (!this.catalogObserved) {
+      this.instruments.observeCatalog(this.toolCatalog);
+      this.catalogObserved = true;
+    }
+    if (this.settings.captureToolDefinitions) {
+      inbound.span.setAttribute(semconv.GEN_AI_TOOL_DEFINITIONS, toolDefinitions(tools));
+    }
   }
 
   recordMetrics(op: Operation, seconds: number): void {

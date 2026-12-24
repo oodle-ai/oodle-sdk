@@ -47,6 +47,7 @@
       "additionalProperties": false,
       "properties": {
         "capture_content": { "type": "boolean" },
+        "capture_tool_definitions": { "type": "boolean" },
         "max_content_chars": { "type": "integer", "minimum": 16 },
         "redact_keys": { "type": "array", "items": { "type": "string" } },
         "keep_keys": { "type": "array", "items": { "type": "string" } },

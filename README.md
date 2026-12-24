@@ -211,6 +211,7 @@ below; TypeScript and Java (`McpConfig.builder()`) use the same names in
 | Option | Default | Environment | Meaning |
 | --- | --- | --- | --- |
 | `capture_content` | `True` | `OODLE_MCP_CAPTURE_CONTENT`, `OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT` | Record tool arguments, tool results, prompt variables and resource contents on spans. The environment can only turn it off. |
+| `capture_tool_definitions` | `True` | `OODLE_MCP_CAPTURE_TOOL_DEFINITIONS` | Record the tools of each `tools/list` reply (descriptions and schemas) on its span as `gen_ai.tool.definitions`. Not turned off by `capture_content`. The tool-size gauges stay on either way. The environment can only turn it off. |
 | `max_content_chars` | `4000` | `OODLE_MCP_MAX_CONTENT_CHARS` | Code points kept per content attribute; a longer value ends with `... [cut from N chars]`. |
 | `redact_keys` | `()` | | Keys whose values become `[REDACTED]`, added to the built-in list (`password`, `secret`, `token`, `apikey`, `authorization`, `cookie`, ...). |
 | `keep_keys` | `()` | | Keys the built-in list must leave as they are (`next_token`, `page_token`). |
@@ -280,6 +281,8 @@ upstream rename is one change.
 | `mcp.client.name`, `mcp.client.version` | server | **proposed** | From `initialize` or `_meta`, then the first `User-Agent` product. |
 | `mcp.request.size`, `mcp.response.size` | server, client | **proposed** | Bytes of the request and of the reply, as compact UTF-8 JSON. Also with content capture off. |
 | `mcp.server.request.size`, `mcp.server.response.size`, `mcp.client.request.size`, `mcp.client.response.size` | histograms (By) | **proposed** | The same two sizes, with the attributes of the duration metrics. |
+| `gen_ai.tool.definitions` | `tools/list` | semconv | The listed tools with their descriptions and schemas, as the client sees them. Its own switch, `capture_tool_definitions`. |
+| `mcp.server.tool.definition.size`, `mcp.server.tool.description.size`, `mcp.server.tool.input_schema.size` | gauges (By) | **proposed** | One point per listed tool, by `gen_ai.tool.name`: what each tool costs in the context of every session, and with the call counts, which tools no agent calls. |
 | `gen_ai.feedback.id`, `.type`, `.category`, `.severity`, `.summary`, `.tool.name`, `.tool.call.arguments`, `.actual`, `.expected`, `.proposal`, `.workaround`, `.model` | feedback spans | **proposed** | One report; `type` is `bug` or `feature_request`. |
 | `gen_ai.feedback` | span event | **proposed** | One event per report, with the attributes above. |
 | `gen_ai.feedback.reports` | counter | **proposed** | By `type`, `category`, `severity` and the guarded `tool.name`. |
@@ -296,6 +299,11 @@ carry, or turn capture off with `capture_content=False` in code,
 [`spec/mcp/attributes.md`](spec/mcp/attributes.md), section 6, for the
 limits and the redaction rules, and [`SECURITY.md`](SECURITY.md) for how to
 report a leak.
+
+The tools of each `tools/list` reply go on its span as
+`gen_ai.tool.definitions`, with their descriptions and schemas, also when
+content capture is off. Turn that off with `capture_tool_definitions=False`
+or `OODLE_MCP_CAPTURE_TOOL_DEFINITIONS=false`.
 
 ## Where the data goes
 

@@ -115,6 +115,7 @@ deployment. No environment variable turns a feature on.
 | Option | Default | Environment | Meaning |
 | --- | --- | --- | --- |
 | `capture_content` | `True` | `OODLE_MCP_CAPTURE_CONTENT`, `OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT` | Record tool arguments, tool results, prompt variables and resource contents on spans. The environment can only turn it off. |
+| `capture_tool_definitions` | `True` | `OODLE_MCP_CAPTURE_TOOL_DEFINITIONS` | Record the tools of each `tools/list` reply (descriptions and schemas) on its span as `gen_ai.tool.definitions`. Not turned off by `capture_content`. The tool-size gauges stay on either way. The environment can only turn it off. |
 | `max_content_chars` | `4000` | `OODLE_MCP_MAX_CONTENT_CHARS` | Code points kept per content attribute; a longer value ends with `... [cut from N chars]`. |
 | `redact_keys` | `()` | | Keys whose values become `[REDACTED]`, added to the built-in list (`password`, `secret`, `token`, `apikey`, `authorization`, `cookie`, ...). |
 | `keep_keys` | `()` | | Keys the built-in list must leave as they are (`next_token`, `page_token`). |

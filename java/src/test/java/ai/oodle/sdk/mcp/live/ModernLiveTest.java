@@ -130,6 +130,7 @@ class ModernLiveTest {
                 // A modern request names its client and its protocol in _meta.
                 LiveSupport.checkToolCall(telemetry, "tcp");
                 LiveSupport.checkFeedback(telemetry, reply);
+                LiveSupport.checkCatalog(telemetry);
                 SpanData call = telemetry.span(SpanKind.SERVER, "tools/call add");
                 assertNotNull(attr(call, Semconv.MCP_PROTOCOL_VERSION));
                 assertEquals("127.0.0.1", attr(call, Semconv.CLIENT_ADDRESS));
@@ -159,6 +160,7 @@ class ModernLiveTest {
 
                 LiveSupport.checkToolCall(telemetry, "pipe");
                 LiveSupport.checkFeedback(telemetry, reply);
+                LiveSupport.checkCatalog(telemetry);
                 assertTrue(telemetry
                         .span(SpanKind.SERVER, "tools/call add")
                         .getLinks()
