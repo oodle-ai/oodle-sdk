@@ -6,7 +6,6 @@
  * The names and defaults are the contract in `spec/mcp`.
  */
 
-import type { Attributes } from "@opentelemetry/api";
 import { DEFAULT_MAX_CONTENT_CHARS } from "../core/content.js";
 import type { FeedbackReport } from "./feedback.js";
 import type { ProviderRequest } from "./message.js";
