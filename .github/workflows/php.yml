@@ -1,0 +1,68 @@
+name: php
+
+on:
+  pull_request:
+    paths:
+      - "php/**"
+      - "spec/**"
+      - ".github/workflows/php.yml"
+  push:
+    branches: [main]
+    paths:
+      - "php/**"
+      - "spec/**"
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: php
+
+jobs:
+  lint:
+    name: Format and static analysis
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        with:
+          php-version: "8.2"
+          coverage: none
+      - run: composer update --no-interaction --no-progress
+      # The release copies only this folder, so it carries the license files.
+      - run: cmp ../LICENSE LICENSE && cmp ../NOTICE NOTICE
+      - run: vendor/bin/php-cs-fixer fix --dry-run --diff
+      - run: vendor/bin/phpstan analyse --no-progress --memory-limit=1G
+      - run: vendor/bin/phpstan analyse --no-progress --memory-limit=1G -c phpstan.tests.neon
+
+  test:
+    name: Fixtures and live (php ${{ matrix.php }}, ${{ matrix.deps }} dependencies)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The lowest releases the package supports: PHP 8.2, the
+          # OpenTelemetry API floor and the first MCP SDK 0.10 in
+          # composer.json. Move this row when a floor moves.
+          - { php: "8.2", deps: "lowest" }
+          - { php: "8.3", deps: "highest" }
+          - { php: "8.4", deps: "highest" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+      - name: Install
+        env:
+          DEPS: ${{ matrix.deps }}
+        run: |
+          if [ "$DEPS" = "lowest" ]; then
+            composer update --no-interaction --no-progress --prefer-lowest --prefer-stable
+          else
+            composer update --no-interaction --no-progress
+          fi
+          composer show | grep -E '^(mcp/sdk|open-telemetry/(api|sdk)) '
+      - run: vendor/bin/phpunit

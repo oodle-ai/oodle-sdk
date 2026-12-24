@@ -10,8 +10,9 @@ reads both files and checks the contract across the language border: one
 trace id, the client span as the parent of the server span, and the
 server attributes of the call.
 
-Usage: run.py [--pair ts-py,py-java,...] [--transport stdio,http]
+Usage: run.py [--pair ts-py,py-php,...] [--transport stdio,http]
               [--python PATH] [--node PATH] [--java PATH] [--mvn PATH]
+              [--php PATH] [--composer PATH]
 
 The Python side runs in `.venv` next to this file (built with `uv` on the
 first run: the package in `../../python`, `mcp` 1.x, the OpenTelemetry SDK).
@@ -19,6 +20,9 @@ The Node side needs `npm ci` in this directory and `npm run build` in
 `../../typescript` first. The Java side is the Maven project in `java/`,
 built on the first run of a Java pairing (the package in `../../java` is
 installed in the local Maven repository first); it needs a JDK 17 or later.
+The PHP side is the Composer project in `php/`, installed on the first run
+of a PHP pairing (it links the package in `../../php`); over HTTP it runs
+under the PHP built-in web server, one PHP process per request.
 """
 
 from __future__ import annotations
@@ -36,7 +40,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
-LANGUAGES = ["py", "ts", "java"]
+LANGUAGES = ["py", "ts", "java", "php"]
 PAIRS = [f"{client}-{server}" for client in LANGUAGES for server in LANGUAGES]
 TRANSPORTS = ["stdio", "http"]
 TIMEOUT_S = 120
@@ -100,8 +104,18 @@ def java_classpath(mvn: str) -> str:
     return f"{jar}{os.pathsep}{classpath.read_text(encoding='utf-8').strip()}"
 
 
+def php_ready(php: str, composer: str) -> None:
+    """Install the PHP side when it is missing."""
+    if not (HERE / "php" / "vendor" / "autoload.php").exists():
+        subprocess.run(
+            [composer, "install", "-q", "--no-interaction"],
+            cwd=HERE / "php",
+            check=True,
+        )
+
+
 def commands(
-    python: str, node: str, java: str, classpath: str | None
+    python: str, node: str, java: str, classpath: str | None, php: str
 ) -> dict[str, dict[str, list[str]]]:
     java_cmd = [java, "-cp", classpath or ""]
     return {
@@ -116,6 +130,13 @@ def commands(
         "java": {
             "client": [*java_cmd, "e2e.Client"],
             "server": [*java_cmd, "e2e.Server"],
+        },
+        "php": {
+            "client": [php, str(HERE / "php" / "client.php")],
+            "server": [php, str(HERE / "php" / "server.php")],
+            # PHP serves HTTP through the built-in web server, which runs the
+            # script once for each request.
+            "http_server": [php, "-S", "127.0.0.1:{port}", str(HERE / "php" / "server.php")],
         },
     }
 
@@ -267,9 +288,19 @@ def run_pair(pair: str, transport: str, cmds: dict) -> list[str]:
             result = run_client(argv, env)
         else:
             port = free_port()
+            http_server = cmds[server_lang].get("http_server")
+            server_argv = (
+                [arg.replace("{port}", str(port)) for arg in http_server]
+                if http_server
+                else cmds[server_lang]["server"] + ["--http", str(port)]
+            )
             server = subprocess.Popen(
-                cmds[server_lang]["server"] + ["--http", str(port)],
-                env={**env, "E2E_SPANS": str(server_spans)},
+                server_argv,
+                env={
+                    **env,
+                    "E2E_SPANS": str(server_spans),
+                    "E2E_SESSION_KEY": Path(tmp).name,
+                },
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.PIPE,
                 text=True,
@@ -311,6 +342,8 @@ def main() -> int:
     parser.add_argument("--node", default=shutil.which("node") or "node")
     parser.add_argument("--java", default=java_binary())
     parser.add_argument("--mvn", default=shutil.which("mvn") or "mvn")
+    parser.add_argument("--php", default=shutil.which("php") or "php")
+    parser.add_argument("--composer", default=shutil.which("composer") or "composer")
     args = parser.parse_args()
     pairs = [p.strip() for p in args.pair.split(",") if p.strip()]
     for pair in pairs:
@@ -323,7 +356,9 @@ def main() -> int:
     langs = {lang for pair in pairs for lang in pair.split("-")}
     python = python_interpreter(args.python) if "py" in langs else ""
     classpath = java_classpath(args.mvn) if "java" in langs else None
-    cmds = commands(python, args.node, args.java, classpath)
+    if "php" in langs:
+        php_ready(args.php, args.composer)
+    cmds = commands(python, args.node, args.java, classpath, args.php)
     runs = [(pair, transport) for transport in transports for pair in pairs]
     failed = 0
     for pair, transport in runs:

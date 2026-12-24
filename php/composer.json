@@ -1,0 +1,64 @@
+{
+    "name": "oodle-ai/sdk",
+    "description": "OpenTelemetry traces and metrics, agent intent and agent feedback for MCP servers and clients.",
+    "license": "Apache-2.0",
+    "type": "library",
+    "keywords": ["mcp", "model-context-protocol", "opentelemetry", "observability", "tracing", "ai", "agents"],
+    "homepage": "https://github.com/oodle-ai/oodle-sdk",
+    "authors": [
+        {
+            "name": "Oodle",
+            "homepage": "https://oodle.ai"
+        }
+    ],
+    "support": {
+        "issues": "https://github.com/oodle-ai/oodle-sdk/issues",
+        "source": "https://github.com/oodle-ai/oodle-sdk",
+        "docs": "https://docs.oodle.ai"
+    },
+    "require": {
+        "php": "^8.2",
+        "ext-json": "*",
+        "open-telemetry/api": "^1.1"
+    },
+    "require-dev": {
+        "mcp/sdk": "^0.10",
+        "nyholm/psr7": "^1.8",
+        "nyholm/psr7-server": "^1.1",
+        "open-telemetry/sdk": "^1.1",
+        "open-telemetry/sem-conv": "^1.27",
+        "php-cs-fixer/shim": "^3.64",
+        "phpstan/phpstan": "^2.1",
+        "phpunit/phpunit": "^11.5",
+        "symfony/http-client": "^7.0"
+    },
+    "suggest": {
+        "mcp/sdk": "The MCP PHP SDK that the hooks in Oodle\\Sdk\\Mcp\\OodleMcp attach to (0.10 or later)."
+    },
+    "conflict": {
+        "mcp/sdk": "<0.10"
+    },
+    "autoload": {
+        "psr-4": {
+            "Oodle\\Sdk\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Oodle\\Sdk\\Tests\\": "tests/"
+        }
+    },
+    "config": {
+        "sort-packages": true,
+        "allow-plugins": {
+            "php-http/discovery": false,
+            "tbachert/spi": false
+        }
+    },
+    "scripts": {
+        "test": "phpunit",
+        "lint": "php-cs-fixer fix --dry-run --diff",
+        "fix": "php-cs-fixer fix",
+        "analyse": "phpstan analyse --memory-limit=1G"
+    }
+}

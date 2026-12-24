@@ -7,7 +7,7 @@ Thank you for your interest in the Oodle SDK.
 - Read [`docs/design/mcp.md`](docs/design/mcp.md). It is the design record.
   A pull request that changes a design decision must give the reason in its
   description and must update that file.
-- Read the contract in [`spec/`](spec/). Both language packages test against
+- Read the contract in [`spec/`](spec/). Every language package tests against
   the same golden fixtures in `spec/fixtures/`. A behaviour change starts with
   a fixture change.
 
@@ -49,6 +49,8 @@ cites exists in `spec/mcp/propagation.md`.
 ```
 cd python && uv sync && uv run pytest && uv run ruff check . && uv run mypy
 cd typescript && npm ci && npm test && npm run lint && npm run typecheck
+cd java && mvn test && mvn spotless:check
+cd php && composer update && vendor/bin/phpunit && vendor/bin/php-cs-fixer fix --dry-run && vendor/bin/phpstan analyse --memory-limit=1G
 ```
 
 ## Pull requests
@@ -61,9 +63,11 @@ cd typescript && npm ci && npm test && npm run lint && npm run typecheck
 ## Releases
 
 Maintainers publish releases by pushing a tag (`python-vX.Y.Z`,
-`typescript-vX.Y.Z` or `java-vX.Y.Z`). PyPI uses trusted publishing and npm
+`typescript-vX.Y.Z`, `java-vX.Y.Z` or `php-vX.Y.Z`). PyPI uses trusted publishing and npm
 uses trusted publishing with provenance; Maven Central gets a signed bundle
-with a token that only the publish job's environment holds. Every publish
+with a token that only the publish job's environment holds; the PHP
+release copies `php/` to the read-only repository `oodle-ai/oodle-sdk-php`,
+which Packagist reads. Every publish
 runs from GitHub Actions behind an environment approval. The steps are in
 [`docs/releasing.md`](docs/releasing.md). See `SECURITY.md` for the
 vulnerability process.

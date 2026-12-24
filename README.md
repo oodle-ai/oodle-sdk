@@ -4,8 +4,8 @@ Open-source OpenTelemetry instrumentation from [Oodle](https://oodle.ai).
 
 The first module is MCP observability: traces and metrics for
 [Model Context Protocol](https://modelcontextprotocol.io) servers and clients,
-in Python (`oodle_sdk.mcp`), TypeScript (`@oodle-ai/sdk/mcp`) and Java
-(`ai.oodle.sdk.mcp`), plus agent
+in Python (`oodle_sdk.mcp`), TypeScript (`@oodle-ai/sdk/mcp`), Java
+(`ai.oodle.sdk.mcp`) and PHP (`Oodle\Sdk\Mcp`), plus agent
 **intent** on each tool call and agent **feedback** tools (`report_bug`,
 `request_feature`). It sends data through the OpenTelemetry API, so any OTLP
 backend can receive it. A module for agent observability will follow.
@@ -15,9 +15,10 @@ backend can receive it. A module for agent observability will follow.
 | Python | PyPI [`oodle-sdk`](python/) | `oodle_sdk.mcp` | `mcp` 1.21.1 and later, `mcp` 2.x, `fastmcp` 2.x and 4.x |
 | TypeScript | npm [`@oodle-ai/sdk`](typescript/) | `@oodle-ai/sdk/mcp` | `@modelcontextprotocol/sdk` 1.13 and later, `@modelcontextprotocol/server` and `client` 2.x |
 | Java | Maven [`ai.oodle:oodle-sdk`](java/) | `ai.oodle.sdk.mcp` | MCP Java SDK (`io.modelcontextprotocol.sdk:mcp-core`) 2.2 and later, both its 2025-11-25 and its 2026-07-28 API; Java 17 and later |
+| PHP | Composer [`oodle-ai/sdk`](php/) (not yet published) | `Oodle\Sdk\Mcp` | MCP PHP SDK (`mcp/sdk`) 0.10 and later, servers and clients, both the 2025-11-25 and the 2026-07-28 protocol; PHP 8.2 and later |
 
 > **Status:** Python 0.3.0, TypeScript 0.1.0 and Java 0.1.0 are the
-> current releases. The API can still change before 1.0; the
+> current releases. The PHP package is not yet released. The API can still change before 1.0; the
 > [CHANGELOG](CHANGELOG.md) lists every change.
 
 ## Quickstart: Python
@@ -157,6 +158,23 @@ stateless HTTP) or the `McpRequestManager` of the 2026-07-28 API, and
 `OodleMcp.instrumentClient` wraps a client transport. The
 [Java README](java/README.md) has the table of what to wrap.
 
+## Quickstart: PHP
+
+```php
+// Standard OpenTelemetry setup first: the SDK uses the global providers.
+$builder = Server::builder()
+    ->setServerInfo('weather', '1.0.0')
+    ->addTool(static fn (string $city): string => forecast($city), 'forecast', 'The forecast for a city.');
+
+// One call, before build(): spans, metrics, the intent argument and the
+// feedback tools.
+OodleMcp::instrument($builder, new McpConfig(feedback: new FeedbackConfig(team: 'the weather team')));
+$builder->build()->run($transport);
+```
+
+`OodleMcp::instrumentClient` wraps a client transport. The
+[PHP README](php/README.md) shows HTTP servers and the client.
+
 ## What you get
 
 - One `SERVER` span per JSON-RPC request on the server and one `CLIENT` span
@@ -167,7 +185,7 @@ stateless HTTP) or the `McpRequestManager` of the 2026-07-28 API, and
 - The trace context travels from the client to the server in `params._meta`,
   so an agent's prompt and every tool call it makes are **one trace**, also
   over stdio and across languages (a TypeScript client and a Python server,
-  or the reverse, and the same with Java). The handler runs in the server span's context, so the
+  or the reverse, and the same with Java and PHP). The handler runs in the server span's context, so the
   HTTP and database spans it makes are its children.
 - Metrics `mcp.server.operation.duration`, `mcp.client.operation.duration`,
   `mcp.server.session.duration` and `mcp.client.session.duration`, with a
@@ -205,8 +223,9 @@ Code options win over environment variables, which win over defaults, with
 one exception: `OODLE_MCP_INTENT=false` and `OODLE_MCP_FEEDBACK=false` turn
 the feature off also when code turned it on, so an operator can quiet a
 deployment. No environment variable turns a feature on. The Python names are
-below; TypeScript and Java (`McpConfig.builder()`) use the same names in
-`camelCase` (`captureContent`, `attributesProvider`).
+below; TypeScript, Java (`McpConfig.builder()`) and PHP (named arguments of
+`new McpConfig(...)`) use the same names in `camelCase` (`captureContent`,
+`attributesProvider`).
 
 | Option | Default | Environment | Meaning |
 | --- | --- | --- | --- |
@@ -231,7 +250,8 @@ core that `instrument` returns: `core.tool_span(name, args)` opens one
 and `core.record_feedback(tool, args)` records a feedback call the wrapper
 received. The attribute names are public as `oodle_sdk.semconv` and the
 `semconv` export of `@oodle-ai/sdk` and `ai.oodle.sdk.Semconv` in Java
-(`OodleMcp.serverCore(wrapper)` gives the Java core). The package READMEs show the pattern.
+(`OodleMcp.serverCore(wrapper)` gives the Java core), and `Oodle\Sdk\Semconv` in PHP
+(the hook that `OodleMcp::instrument` returns gives the PHP core with `core()`). The package READMEs show the pattern.
 
 Precedence among the domain sources: `attributes_provider` over
 `baggage_attributes` over `attributes`. A domain key never replaces an
@@ -323,6 +343,7 @@ docs/design  the design record
 python/      PyPI oodle-sdk
 typescript/  npm @oodle-ai/sdk
 java/        Maven ai.oodle:oodle-sdk
+php/         Composer oodle-ai/sdk
 e2e/         cross-language end-to-end test: a client in one language with
              a server in another, over stdio and streamable HTTP, gives
              one trace

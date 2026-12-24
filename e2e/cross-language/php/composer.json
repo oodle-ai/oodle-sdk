@@ -1,0 +1,34 @@
+{
+    "name": "oodle-ai/sdk-e2e-cross-language",
+    "description": "The PHP side of the cross-language end-to-end test.",
+    "license": "Apache-2.0",
+    "type": "project",
+    "require": {
+        "php": "^8.2",
+        "mcp/sdk": "^0.10",
+        "nyholm/psr7": "^1.8",
+        "nyholm/psr7-server": "^1.1",
+        "oodle-ai/sdk": "*@dev",
+        "open-telemetry/sdk": "^1.0",
+        "symfony/http-client": "^7.0"
+    },
+    "repositories": [
+        {
+            "type": "path",
+            "url": "../../../php",
+            "options": {
+                "symlink": true
+            }
+        }
+    ],
+    "autoload": {
+        "files": ["spans_sink.php"]
+    },
+    "config": {
+        "sort-packages": true,
+        "allow-plugins": {
+            "php-http/discovery": false,
+            "tbachert/spi": false
+        }
+    }
+}
